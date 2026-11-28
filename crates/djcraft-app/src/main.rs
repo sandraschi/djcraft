@@ -567,7 +567,7 @@ impl DjCraftApp {
             job.cancel();
         }
         if !djcraft_stems::live::models_installed() {
-            self.status_msg = "Stem models not installed: download the DJCraft models-v1 pack into %LOCALAPPDATA%\\djcraft\\Models (see docs/AUDIO_AND_MIXING.md)".to_string();
+            self.status_msg = "Stem models not installed: download the DJCraft models-v2 pack into %LOCALAPPDATA%\\djcraft\\Models (see docs/AUDIO_AND_MIXING.md)".to_string();
             return;
         }
         let pending = Arc::clone(&self.pending_deck_stems);

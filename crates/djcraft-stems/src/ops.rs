@@ -23,11 +23,24 @@ pub fn models_status() -> Value {
         })
         .unwrap_or_default();
     files.sort_by(|a, b| a["file"].as_str().cmp(&b["file"].as_str()));
+    // models-v2 and later carry PACK.json; a pack without it is v1 (DirectML computes it wrongly,
+    // so separation falls back to the CPU on Windows).
+    let pack: Option<Value> = std::fs::read_to_string(dir.join("PACK.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok());
+    let directml_safe = pack
+        .as_ref()
+        .and_then(|p| p.get("directml_safe"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     json!({
         "models_dir": dir,
         "installed": paths::has_models(&dir),
+        "pack": pack.as_ref().and_then(|p| p.get("pack")).cloned().unwrap_or_else(|| json!("models-v1 or unknown")),
+        "directml_safe": directml_safe,
+        "note": if directml_safe { "GPU (DirectML) separation available on Windows" } else { "Install models-v2 for GPU separation; this pack runs on the CPU only" },
         "files": files,
-        "download": "https://github.com/sandraschi/djcraft/releases/tag/models-v1",
+        "download": "https://github.com/sandraschi/djcraft/releases/tag/models-v2",
         "override_env": "DJCRAFT_MODELS",
     })
 }

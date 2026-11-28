@@ -55,6 +55,35 @@ fn directml_verdict(tag: &str, check: &dyn Fn() -> Result<f64>) -> bool {
     ok
 }
 
+/// Identity of model files for the cached DirectML verdict: size and modification time of each.
+/// DJCraft: upstream keys the verdict by model name only, so a `bad` verdict from models that
+/// DirectML computes wrongly (original HTDemucs exports, `Split` bug) would stick after
+/// installing the DirectML-safe pack. A new file gets a new self-check.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn files_fingerprint(paths: &[std::path::PathBuf]) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for p in paths {
+        let (len, mtime) = std::fs::metadata(p)
+            .map(|m| {
+                let t = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                (m.len(), t)
+            })
+            .unwrap_or((0, 0));
+        for v in [len, mtime] {
+            for b in v.to_le_bytes() {
+                h ^= u64::from(b);
+                h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+    }
+    format!("{h:016x}")
+}
+
 /// SDR (dB) of `b` against reference `a`; NaN when `b` contains non-finite values.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn sdr(a: &[f32], b: &[f32]) -> f64 {
@@ -86,7 +115,12 @@ fn test_signal(n: usize, seed: u32) -> Vec<f32> {
 
 #[cfg(windows)]
 fn try_directml(man: &Manifest) -> Option<onnx::OrtBackend> {
-    let tag = man.name.clone();
+    let files: Vec<_> = man
+        .models
+        .iter()
+        .map(|m| man.dir.join(format!("{m}.onnx")))
+        .collect();
+    let tag = format!("{}-{}", man.name, files_fingerprint(&files));
     let gpu = match onnx::OrtBackend::load_with(man, true) {
         Ok(b) => b,
         Err(e) => {
@@ -177,10 +211,11 @@ pub fn load_single(
             {
                 let onnx = with_ext(".onnx");
                 if let Ok(gpu) = onnx::OrtSingle::load_with(&onnx, input, output, true) {
-                    let tag = base
+                    let name = base
                         .file_name()
                         .map(|f| f.to_string_lossy().to_string())
                         .unwrap_or_default();
+                    let tag = format!("{name}-{}", files_fingerprint(std::slice::from_ref(&onnx)));
                     let n: usize = input.1.iter().product();
                     let ok = directml_verdict(&tag, &|| {
                         let cpu = onnx::OrtSingle::load(&onnx, input, output)?;
