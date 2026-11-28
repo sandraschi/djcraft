@@ -9,12 +9,14 @@ All notable changes to DJCraft are documented in this file.
 - **Residual stem mixing**: stem knobs now cut and boost the real track instead of replacing it with the sum of the stems. All knobs at full plays the original bit-exact (keylock included); regions not separated yet play the original and stems fade in where they are ready.
 - CLI `stems-separate`, `stems-status`, `models-status`; MCP `djcraft_stems_separate`, `djcraft_stems_status`, `djcraft_models_status`.
 - Models release `models-v1` (Demucs v4, Mel-Band RoFormer vocals, All-In-One; MIT), mirrored from ClubCraft without COCOLA. Install to `%LOCALAPPDATA%\djcraft\Models`.
+- **GPU stem separation on Windows (DirectML)**: models release `models-v2` rewrites every `Split` node as `Slice` (ONNX Runtime's DirectML Split kernel returns outputs about 1e4 too large, microsoft/onnxruntime#21007). CPU results are bit-identical; DirectML now matches the CPU (68-101 dB) and Fast separates about 55x realtime on an RTX 4090. Tools and measurements in `tools/dml/`; `gpu_compare` example compares GPU and CPU stems on real audio.
+- The DirectML self-check verdict is cached per model file (size, mtime), so new models are re-checked.
 
 ### Changed
 - The deck STEMS button and track loading use native live separation. Legacy `.djcraft-stems/` sidecar WAVs still load (first) and keep working.
 
 ### Known gaps
-- GPU: DirectML produces wrong output for HTDemucs on the RTX 4090 (ONNX Runtime 1.20); the built-in self-check detects it and separation runs on the CPU. See `docs/CLUBCRAFT_PORT_LOG.md`.
+- GPU separation needs the `models-v2` pack; with `models-v1` it stays on the CPU. CUDA and CoreML backends are not ported yet.
 - `Batch Stem Crate` / `Batch Stem Folder` still call Python `demucs`; moving them to the native separator is next.
 
 ## [0.4.0] - 2026-11-23

@@ -30,7 +30,7 @@ Every ported file starts with a provenance header; the file-by-file changes are 
 
 ## Models (not in git; downloaded separately)
 
-Release `models-v1` of this repository mirrors ClubCraft's `models-v1` ONNX pack without COCOLA.
+Release `models-v1` of this repository mirrors ClubCraft's `models-v1` ONNX pack without COCOLA. Release `models-v2` is the same models with every `Split` node rewritten as `Slice` (`tools/dml/split_to_slice.py`) so DirectML computes them correctly; the weights are unchanged.
 
 | Model | Used for | Authors | Licence |
 |---|---|---|---|

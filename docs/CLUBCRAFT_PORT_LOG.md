@@ -50,10 +50,13 @@ Not ported: `backend/coreml.rs`, `build.rs` (macOS static ORT symbol), `tests/re
 | Fast, CPU, 30 s clip, 8 / 16 / 20 ORT threads | 16.6 s / 18.9 s / 24.9 s (8 threads is best; memory-bound) |
 | Progressive vs full, Fast | chunk ready after 2 of 6 model runs; 78-92 dB SDR agreement (16-bit chunk storage + CPU thread order), passes the upstream 70 dB criterion |
 | Progressive vs full, High | chunk ready after 5 of 16 model runs; 87.6-97.2 dB SDR |
-| DirectML (ORT 1.20, RTX 4090), self-check vs CPU | -107.4 dB (opt level 1, 3), -64.2 dB (opt 0): wrong output, with both the Windows DirectML 1.15.6 and NuGet 1.15.4 DLLs. The self-check correctly falls back to CPU |
+| DirectML (ORT 1.20, RTX 4090), self-check vs CPU, models-v1 | -107.4 dB (opt level 1, 3), -64.2 dB (opt 0): wrong output, with both the Windows DirectML 1.15.6 and NuGet 1.15.4 DLLs. The self-check correctly falls back to CPU |
 
-### Open GPU options (not done)
+### DirectML fixed (2026-11-28, models-v2)
 
-1. Newer `ort` (ONNX Runtime 1.22+) and re-test DirectML.
-2. CUDA execution provider: ORT 1.20 needs the CUDA 12 runtime + cuDNN 9; Goliath has CUDA 13.3 only.
-3. Find the DirectML op that breaks HTDemucs (bisect the graph) and report it upstream to ClubCraft and ONNX Runtime.
+- Cause: ONNX Runtime's DirectML `Split` kernel (microsoft/onnxruntime#21007). On real audio the original models gave stems about 1e4 too large on DirectML (-91 to -157 dB vs CPU) with ORT 1.20 and still with ORT 1.24.4, so an `ort` upgrade does not fix it.
+- Fix: every `Split` node rewritten as `Slice` nodes (`tools/dml/split_to_slice.py`): 48 in each Demucs model, 98 in the RoFormer. CPU outputs bit-identical to the originals; DirectML vs CPU 68-101.6 dB on every model (`tools/dml/README.md`).
+- Result: self-check passes (78.0 dB), `auto` picks DirectML; Fast separates 30 s in 0.55 s (55x realtime, 0.09 s per model run vs 2.7 s on the CPU). The Windows `DirectML.dll` works; nothing to bundle.
+- Code: the cached DirectML verdict is keyed by model file size and mtime (was: model name), so installing models-v2 re-runs the self-check instead of keeping a stale `bad`.
+- High on the CPU path can hit `bad allocation` when the machine's commit charge is high (four sessions with per-session arenas; the shared ORT arena needs `unsafe`, see above). DirectML is unaffected.
+- Upstream: ClubCraft ships the same original graphs and the same self-check, so on NVIDIA DirectML it falls back to the CPU too. Worth offering them the rewrite.
