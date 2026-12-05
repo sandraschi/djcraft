@@ -15,6 +15,7 @@ pub mod output;
 pub mod recorder;
 pub mod sampler;
 pub mod stem_track;
+mod storytold;
 pub mod studio;
 
 pub use analysis::{
