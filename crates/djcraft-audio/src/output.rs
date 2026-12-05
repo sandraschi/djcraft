@@ -99,6 +99,7 @@ struct LiveMixState {
     aux_return: Option<AuxReturnTap>,
     limiter_env: f32,
     limiter_gr_db: Arc<AtomicU32>,
+    storytold: crate::storytold::StorytoldMaster,
 }
 
 /// Non-blocking stereo PCM UDP receiver (`DJFX` packets on `127.0.0.1:20811`)
@@ -260,6 +261,7 @@ impl LiveMixState {
             aux_return: None,
             limiter_env: 0.0,
             limiter_gr_db: Arc::new(AtomicU32::new(0.0_f32.to_bits())),
+            storytold: crate::storytold::StorytoldMaster::new(sample_rate as f32),
         }
     }
 }
@@ -578,6 +580,15 @@ impl AudioOutput {
     pub fn set_stem_crossfader_mode(&self, mode: crate::StemCrossfaderMode) {
         if let Ok(mut guard) = self.state.lock() {
             guard.stem_xf_mode = mode;
+        }
+    }
+
+    /// Integrated loudness of the post-limiter master, LUFS (BS.1770-4). Negative infinity until the meter has gated audio.
+    pub fn master_integrated_lufs(&self) -> f64 {
+        if let Ok(guard) = self.state.lock() {
+            guard.storytold.integrated_lufs()
+        } else {
+            f64::NEG_INFINITY
         }
     }
 
@@ -1152,6 +1163,11 @@ fn next_dual_bus_frame(guard: &mut LiveMixState, dt: f64) -> ((f32, f32), (f32, 
         (sum_l.tanh() * mv, sum_r.tanh() * mv)
     };
 
+    // Storytold master: flat simple_eq, then compressor. Silence still runs so the envelope releases.
+    let (ml, mr) = guard.storytold.process_frame(master_l, master_r);
+    master_l = ml;
+    master_r = mr;
+
     // Master-targeted FX 1 / FX 2
     let master_bpm = guard.decks[0]
         .loaded_track
@@ -1202,6 +1218,7 @@ fn next_dual_bus_frame(guard: &mut LiveMixState, dt: f64) -> ((f32, f32), (f32, 
     guard
         .limiter_gr_db
         .store(gr_db.to_bits(), Ordering::Relaxed);
+    guard.storytold.meter_frame(master_l, master_r);
 
     // Feed live Master mix (pre-split) into the non-blocking WAV/FLAC recorder tap
     if let Some(tap) = guard.recorder_tap.as_mut() {

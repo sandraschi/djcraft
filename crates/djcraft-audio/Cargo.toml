@@ -13,3 +13,4 @@ tokio.workspace = true
 chrono.workspace = true
 cpal.workspace = true
 symphonia.workspace = true
+craft-audio-dsp.workspace = true
