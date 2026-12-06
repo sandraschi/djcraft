@@ -781,12 +781,15 @@ pub fn action_to_command(
 
 pub struct MidiControllerManager {
     _conn: Option<MidiInputConnection<()>>,
+    out_conn: Option<midir::MidiOutputConnection>,
     queue: Arc<Mutex<VecDeque<RawMidiEvent>>>,
     pub connected_port: Option<String>,
+    pub connected_out_port: Option<String>,
     pub active_profile: ControllerProfileId,
     pub rules: Vec<MidiMappingRule>,
     pub learn_target: Option<MidiTargetAction>,
     pub last_event: Option<RawMidiEvent>,
+    last_led_state: std::collections::HashMap<(u8, u8), u8>,
 }
 
 impl Default for MidiControllerManager {
@@ -799,12 +802,15 @@ impl MidiControllerManager {
     pub fn new() -> Self {
         let mut mgr = Self {
             _conn: None,
+            out_conn: None,
             queue: Arc::new(Mutex::new(VecDeque::with_capacity(64))),
             connected_port: None,
+            connected_out_port: None,
             active_profile: ControllerProfileId::ReloopReady,
             rules: builtin_profile_rules(ControllerProfileId::ReloopReady),
             learn_target: None,
             last_event: None,
+            last_led_state: std::collections::HashMap::new(),
         };
         mgr.load_custom_rules();
         mgr
@@ -866,12 +872,88 @@ impl MidiControllerManager {
         }
         self._conn = Some(conn);
         self.connected_port = Some(name.clone());
+        self.auto_connect_led_output(&name);
         Ok(name)
+    }
+
+    /// Best-effort auto-connect to the matching MIDI output port for bidirectional LED feedback.
+    fn auto_connect_led_output(&mut self, input_name: &str) {
+        self.out_conn = None;
+        self.connected_out_port = None;
+        self.last_led_state.clear();
+        let Ok(midi_out) = midir::MidiOutput::new("djcraft-midi-out") else {
+            return;
+        };
+        let ports = midi_out.ports();
+        let needle = input_name.to_ascii_lowercase();
+        let target = ports
+            .iter()
+            .find(|p| {
+                midi_out
+                    .port_name(p)
+                    .map(|n| n.eq_ignore_ascii_case(input_name))
+                    .unwrap_or(false)
+            })
+            .or_else(|| {
+                ports.iter().find(|p| {
+                    midi_out
+                        .port_name(p)
+                        .map(|n| {
+                            let nl = n.to_ascii_lowercase();
+                            nl.contains(&needle) || needle.contains(&nl)
+                        })
+                        .unwrap_or(false)
+                })
+            });
+        if let Some(port) = target {
+            let out_name = midi_out
+                .port_name(port)
+                .unwrap_or_else(|_| input_name.to_string());
+            if let Ok(conn) = midi_out.connect(port, "djcraft-led-out") {
+                self.out_conn = Some(conn);
+                self.connected_out_port = Some(out_name);
+            }
+        }
+    }
+
+    /// Push changed play/cue/hot-cue LED states over the connected MIDI output port (diff-only).
+    pub fn sync_deck_leds(&mut self, decks: &[(DeckId, bool, bool, [bool; 4])]) {
+        let Some(ref mut out) = self.out_conn else {
+            return;
+        };
+        for rule in &self.rules {
+            if rule.key.kind != MidiMsgKind::NoteOn {
+                continue;
+            }
+            let active = match rule.action {
+                MidiTargetAction::PlayPause(d) => {
+                    decks.iter().any(|(id, play, _, _)| *id == d && *play)
+                }
+                MidiTargetAction::CueReturn(d) => {
+                    decks.iter().any(|(id, _, cue, _)| *id == d && *cue)
+                }
+                MidiTargetAction::HotCue(d, slot) => decks
+                    .iter()
+                    .any(|(id, _, _, hc)| *id == d && hc.get(slot as usize).copied().unwrap_or(false)),
+                _ => continue,
+            };
+            let vel = if active { 127 } else { 0 };
+            let k = (rule.key.channel, rule.key.number);
+            if self.last_led_state.get(&k).copied() != Some(vel) {
+                let pkt = encode_midi_led(rule.key.channel, rule.key.number, active, 127);
+                if out.send(&pkt).is_ok() {
+                    self.last_led_state.insert(k, vel);
+                }
+            }
+        }
     }
 
     pub fn disconnect(&mut self) {
         self._conn = None;
+        self.out_conn = None;
         self.connected_port = None;
+        self.connected_out_port = None;
+        self.last_led_state.clear();
     }
 
     /// Drain incoming MIDI events, handling MIDI Learn or mapping them to `(MidiTargetAction, value)`.
