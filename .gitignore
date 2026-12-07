@@ -6,3 +6,7 @@
 # Kibitzer side-channel (gitignored, polled by Antigravity, refreshed 2x/day)
 KIBITZ.md
 /dist
+
+# editor and agent backup files
+*.bak-*
+*.bak_*
