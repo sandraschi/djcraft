@@ -7,6 +7,8 @@
 
 **DJCraft Pro** is a local-first, 100% Safe Rust (`#![forbid(unsafe_code)]`) 4-deck audio + video DJ workstation, vinyl scratch engine, 4-stem mixer, MIDI controller host, and Camelot harmonic performance studio. GUI (`djcraft.exe`), CLI (`djcraft-cli.exe`), and MCP (`djcraft-mcp.exe`) all share one L1 `Command::dispatch` bus.
 
+> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/djcraft/releases/download/v0.4.0/djcraft-manual-v0.4.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/djcraft/releases/download/v0.4.0/djcraft-manual-v0.4.0.pdf) with inline UI screenshots.
+
 ---
 
 ## Screenshots
@@ -48,7 +50,7 @@ Or download the per-user Windows installer (`djcraft-0.4.0-setup.exe`) or plain 
 | Hands-Free AI Lighting Assistant (Art-Net 4 UDP `6454` & sACN E1.31 UDP `5568`, BPM/Energy Sync, Fixture Patcher & Budget Gear Guide) | **Implemented** | [docs/LIGHTING_AND_LASER_GUIDE.md](docs/LIGHTING_AND_LASER_GUIDE.md) |
 | Standalone Release & Per-User NSIS Installer (`SHA256SUMS.txt`) | **Implemented** | [BUILD_LOG.md](BUILD_LOG.md) |
 | Bundler-Free WebAssembly DSP (`crates/djcraft-wasm`, `wasm32-unknown-unknown`) & Live Interactive HTML5 DJ Booth Showcase | **Implemented** | [docs/site/index.html](docs/site/index.html) |
-| Print-Ready A5 Studio Owner's Manual Booklet (typeset natively with Storytold DesignCraft + inline UI screenshots) | **Implemented** | [djcraft-manual-v0.4.0.pdf](docs/booklet/djcraft-manual-v0.4.0.pdf) · [`.designcraft`](docs/booklet/djcraft-manual-v0.4.0.designcraft) |
+| Studio Owner's Manual (Reflowable EPUB 3 for iPhone/Kindle + Print-Ready DesignCraft A5 PDF with inline UI screenshots) | **Implemented** | [djcraft-manual-v0.4.0.epub](docs/booklet/djcraft-manual-v0.4.0.epub) · [djcraft-manual-v0.4.0.pdf](docs/booklet/djcraft-manual-v0.4.0.pdf) · [`.designcraft`](docs/booklet/djcraft-manual-v0.4.0.designcraft) |
 | Out-of-Process CLAP & VST3 Audio Plugin Host Sidecar (crash-isolated FX/Master chain for Kilohearts, Airwindows, FabFilter, Valhalla, ShaperBox) | **Planned** | [docs/TIERED_PLAN.md](docs/TIERED_PLAN.md) |
 
 ---
