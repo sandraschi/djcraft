@@ -235,6 +235,7 @@ impl AudioEngine {
             position_seconds: 0.0,
             pitch_bend_pct: 0.0,
             keylock: false,
+            key_shift_semitones: 0,
             beatgrid_offset_sec: 0.0,
             audio_path: None,
             volume_fader: 1.0,
