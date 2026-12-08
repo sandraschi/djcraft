@@ -98,6 +98,8 @@ pub struct DeckState {
     pub quantize: bool,
     #[serde(default = "default_pitch_range")]
     pub pitch_range_pct: f64,
+    #[serde(default)]
+    pub key_shift_semitones: i8,
 }
 
 fn default_pitch_range() -> f64 {
@@ -466,5 +468,24 @@ impl AudioEngine {
             format!("{prev_num}{mode}"),
             format!("{next_num}{mode}"),
         ]
+    }
+
+    /// Shift a Camelot key by `semitones` (`-12..=+12`). Each semitone adds +7 steps mod 12 on the circle of fifths.
+    pub fn shift_camelot_key(key: &str, semitones: i8) -> Option<String> {
+        let (num, mode) = Self::parse_camelot(key)?;
+        let zero_based = (num as i32) - 1;
+        let shifted = (zero_based + i32::from(semitones) * 7).rem_euclid(12) + 1;
+        Some(format!("{shifted}{mode}"))
+    }
+
+    /// Shortest semitone shift (`-6..=+6`) to match `from_key` onto `target_key`'s Camelot number.
+    pub fn semitone_delta_for_camelot(from_key: &str, target_key: &str) -> Option<i8> {
+        let (n_from, _) = Self::parse_camelot(from_key)?;
+        let (n_to, _) = Self::parse_camelot(target_key)?;
+        let diff_fifths = ((n_to as i32) - (n_from as i32)).rem_euclid(12);
+        // Inverse of *7 mod 12 is *7 mod 12 (since 7*7 = 49 == 1 mod 12)
+        let semi = (diff_fifths * 7).rem_euclid(12);
+        let signed = if semi > 6 { semi - 12 } else { semi };
+        Some(signed as i8)
     }
 }
