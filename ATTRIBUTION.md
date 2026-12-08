@@ -46,3 +46,14 @@ COCOLA (ClubCraft's mashup re-ranker) is deliberately not included: its training
 | Library | Platform | Licence |
 |---|---|---|
 | ONNX Runtime (via the `ort` crate, prebuilt binaries) | Windows, Linux, macOS | MIT (Microsoft) |
+
+## Release documentation assets
+
+- `docs/booklet/cover_preview.png` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/djcraft-manual-v0.4.0.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/djcraft-manual-v0.4.0.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/djcraft-manual-v0.4.0.pdf` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/djcraft-manual-v0.5.0.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/djcraft-manual-v0.5.0.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/djcraft-manual-v0.5.0.pdf` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/screenshots/01_main.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).
