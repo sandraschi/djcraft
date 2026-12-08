@@ -45,6 +45,9 @@ Changes since v0.4.0 (commit subjects, newest first):
 ## [Unreleased]
 
 ### Added
+- Master bus insert from storytold `craft-audio-dsp` (`d3eec80ea2925008f6ac10e5cd5f6206f7c96c00`): flat `simple_eq`, a peak compressor (threshold -3 dB, ratio 4:1, hard knee), and a BS.1770 integrated loudness reading on `AudioOutput::master_integrated_lufs`.
+
+### Changed
 - **Native live stem separation (`crates/djcraft-stems`, ported from ClubCraft)**: HTDemucs and Mel-Band RoFormer run in Rust on ONNX Runtime; no Python, no `demucs` install. Separation is progressive: a deck plays the original immediately and its stems take over chunk by chunk, starting at the playhead (Fast on Goliath's CPU: first stems under the playhead in about 10 s, a whole track at about 2x realtime). Results are cached by content hash as 8-channel FLAC in `%LOCALAPPDATA%\djcraft\Stems` (cache files are compatible with ClubCraft).
 - **Residual stem mixing**: stem knobs now cut and boost the real track instead of replacing it with the sum of the stems. All knobs at full plays the original bit-exact (keylock included); regions not separated yet play the original and stems fade in where they are ready.
 - CLI `stems-separate`, `stems-status`, `models-status`; MCP `djcraft_stems_separate`, `djcraft_stems_status`, `djcraft_models_status`.
