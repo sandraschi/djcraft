@@ -274,10 +274,7 @@ pub fn install_model_pack_from_dir(src_dir: &Path) -> Result<usize> {
         if !p.is_file() {
             continue;
         }
-        let name = p
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default();
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
         if name.ends_with(".onnx")
             || name.eq_ignore_ascii_case("PACK.json")
             || name.eq_ignore_ascii_case("SHA256SUMS.txt")

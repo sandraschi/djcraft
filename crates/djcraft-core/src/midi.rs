@@ -932,9 +932,9 @@ impl MidiControllerManager {
                 MidiTargetAction::CueReturn(d) => {
                     decks.iter().any(|(id, _, cue, _)| *id == d && *cue)
                 }
-                MidiTargetAction::HotCue(d, slot) => decks
-                    .iter()
-                    .any(|(id, _, _, hc)| *id == d && hc.get(slot as usize).copied().unwrap_or(false)),
+                MidiTargetAction::HotCue(d, slot) => decks.iter().any(|(id, _, _, hc)| {
+                    *id == d && hc.get(slot as usize).copied().unwrap_or(false)
+                }),
                 _ => continue,
             };
             let vel = if active { 127 } else { 0 };
