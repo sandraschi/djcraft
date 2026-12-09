@@ -9,6 +9,8 @@ authors.workspace = true
 djcraft-audio = { path = "../djcraft-audio" }
 serde.workspace = true
 serde_json.workspace = true
+log.workspace = true
+craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "ba28c0db44b542307a864c2e7fe793a1d4297ebc" }
 thiserror.workspace = true
 tokio.workspace = true
 chrono.workspace = true
@@ -16,3 +18,6 @@ rusqlite.workspace = true
 midir.workspace = true
 ureq.workspace = true
 id3.workspace = true
+
+[build-dependencies]
+craft-i18n-build = { git = "https://github.com/storytold/craft-libs", rev = "ba28c0db44b542307a864c2e7fe793a1d4297ebc" }

@@ -9,6 +9,7 @@ pub mod config;
 pub mod crates_db;
 pub mod fleet_ai;
 pub mod i18n;
+pub mod i18n_craft;
 pub mod id3_cues;
 pub mod ipc;
 pub mod lighting;
