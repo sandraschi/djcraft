@@ -1,0 +1,17 @@
+# DJCraft app catalog (Chinese). Columns: context, English source, translation.
+# Empty context = plain lookup. English is the key; missing rows fall back to English.
+# LIVE CONSOLE / CRATES & GIG PREP / Battle Mixer / PFL / recorder / PLAY / PAUSE
+# intentionally omitted: the legacy table fell back to English for these, and the
+# old "(ZH)" placeholder labels are not carried over.
+	Deck A (Left)	唱盘 A (左轨)
+	Deck B (Right)	唱盘 B (右轨)
+	Crossfader Curve	交叉推子响应曲线
+	BPM Grid Sync	BPM 节拍网格同步
+	Loop Roll	循环跳音 (Loop Roll)
+	Hot Cues	快捷定位点 (Hot Cue)
+	AI Stem Separation (Vocals, Drums, Bass, Melodic)	AI 分轨拆分 (人声、鼓点、贝斯、旋律)
+	Vinyl Jog Scratch	黑胶转盘搓碟 (Scratch)
+	3-Band Isolator EQ (Hi, Mid, Low)	三段式硬件隔离均衡器 (EQ)
+	DJCraft Real-Time Audio DSP Ready	DJCraft 实时音频数字信号处理器 (DSP) 就绪
+	Deck C (Left 2)	Deck C
+	Deck D (Right 2)	Deck D

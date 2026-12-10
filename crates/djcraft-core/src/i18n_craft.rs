@@ -45,6 +45,17 @@ pub fn set_shared_lang(code: &str) -> bool {
     true
 }
 
+/// Translate English source text into the language named by `code`
+/// (`"de"`, `"pt-br"`, …). Unknown codes and missing rows fall back to the
+/// English source text, so this never fails. Prefer this at render sites that
+/// already hold an explicit locale over the thread-local [`tl`].
+pub fn tl_for<'a>(code: &str, source: &'a str) -> &'a str {
+    match I18N.from_code(code) {
+        Some(lang) => I18N.t(lang, source),
+        None => source,
+    }
+}
+
 /// Current shared language code (e.g. `"de"`).
 pub fn shared_lang_code() -> String {
     CURRENT.with(|c| I18N.code(c.get()).to_string())
@@ -60,17 +71,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shared_table_builds_and_falls_back_to_english() {
-        // No CRAFT_I18N_DIR in CI for phase 1: table empty, English out.
-        // Only locales with an embedded catalog resolve; the rest wait
-        // for the data checkout (German catalog lands with it).
-        let _ = &*I18N;
-        assert_eq!(tl("Deck A (Left)"), "Deck A (Left)");
-        assert!(set_shared_lang("auto"));
-        assert!(set_shared_lang("en"));
-        assert!(!set_shared_lang("xx-none"));
-        let _ = shared_lang_code();
-        // Empty table has no problems to report.
-        let _ = check_all_problems();
+    fn app_catalog_translations_come_from_tsv() {
+        // Seeded from the legacy hand table (crates/djcraft-core/src/i18n.rs).
+        assert_eq!(tl_for("de", "Deck A (Left)"), "Deck A (Links)");
+        assert_eq!(tl_for("fr", "Hot Cues"), "Points Cue");
+        assert_eq!(tl_for("es", "PLAY"), "PLAY");
+        assert_eq!(tl_for("de", "PLAY"), "START");
+        assert_eq!(tl_for("ja", "BPM Grid Sync"), "BPM グリッド同期 (SYNC)");
+        // Omitted rows fall back to English, as the legacy catch-alls did.
+        assert_eq!(
+            tl_for(
+                "ja",
+                "Battle Mixer (3-Band EQ, Faders, Magnetic Crossfader)"
+            ),
+            "Battle Mixer (3-Band EQ, Faders, Magnetic Crossfader)"
+        );
+        // Deck C/D keep their legacy short fallbacks for ja/ko/zh.
+        assert_eq!(tl_for("zh", "Deck C (Left 2)"), "Deck C");
+        assert_eq!(tl_for("ko", "Deck D (Right 2)"), "Deck D");
+        // Unknown locale codes fall back to the source text.
+        assert_eq!(tl_for("xx-none", "Loop Roll"), "Loop Roll");
+        // The seeded catalogs are well-formed.
+        assert!(check_all_problems().is_empty());
+        assert!(set_shared_lang("de"));
     }
 }

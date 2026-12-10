@@ -5,7 +5,10 @@ fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-env-changed=CRAFT_I18N_DIR");
     println!("cargo::rerun-if-env-changed=CRAFT_I18N_REQUIRED");
-    match craft_i18n_build::Catalogs::new("djcraft").write("craft_i18n.rs") {
+    match craft_i18n_build::Catalogs::new("djcraft")
+        .app_dir("locales")
+        .write("craft_i18n.rs")
+    {
         Ok(locales) => {
             let codes: Vec<&str> = locales.iter().map(|l| l.code.as_str()).collect();
             println!("cargo::warning=craft-i18n embedded locales: {:?}", codes);
