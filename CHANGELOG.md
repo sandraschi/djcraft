@@ -2,6 +2,13 @@
 
 All notable changes to DJCraft are documented in this file.
 
+## 0.6.0 - 2026-12-12
+
+Changes since v0.5.0 (commit subjects, newest first):
+
+- feat(i18n): seed djcraft TSV catalogs, migrate render sites to tl_for
+- feat(i18n): wire storytold craft-i18n shared plumbing (English-only)
+
 ## 0.5.0 - 2026-12-08
 
 Changes since v0.4.0 (commit subjects, newest first):
