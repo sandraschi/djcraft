@@ -1,0 +1,21 @@
+# DJCraft app catalog (Spanish). Columns: context, English source, translation.
+# Empty context = plain lookup. English is the key; missing rows fall back to English.
+	Deck A (Left)	Plato A (Izquierda)
+	Deck B (Right)	Plato B (Derecha)
+	Crossfader Curve	Curva de crossfader
+	BPM Grid Sync	Sincronización de BPM
+	Loop Roll	Loop Roll
+	Hot Cues	Hot Cues
+	AI Stem Separation (Vocals, Drums, Bass, Melodic)	Separación de pistas por IA (Voces, Batería, Bajo)
+	Vinyl Jog Scratch	Scratch de vinilo
+	3-Band Isolator EQ (Hi, Mid, Low)	Ecualizador aislador de 3 bandas
+	DJCraft Real-Time Audio DSP Ready	DSP de audio en tiempo real DJCraft listo
+	LIVE CONSOLE	CONSOLA EN VIVO
+	CRATES & GIG PREP	CRATES Y PREP GIG
+	Battle Mixer (3-Band EQ, Faders, Magnetic Crossfader)	Mezclador Battle (EQ 3 Bandas, Faders, Crossfader Magnetico)
+	Headphone PFL:	Auriculares PFL:
+	Mix Recorder:	Grabadora Mix:
+	PLAY	PLAY
+	PAUSE	PAUSA
+	Deck C (Left 2)	Plato C (Izq 2)
+	Deck D (Right 2)	Plato D (Der 2)

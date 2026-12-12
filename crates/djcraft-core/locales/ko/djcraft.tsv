@@ -1,0 +1,17 @@
+# DJCraft app catalog (Korean). Columns: context, English source, translation.
+# Empty context = plain lookup. English is the key; missing rows fall back to English.
+# LIVE CONSOLE / CRATES & GIG PREP / Battle Mixer / PFL / recorder / PLAY / PAUSE
+# intentionally omitted: the legacy table fell back to English for these, and the
+# old "(KR)" placeholder labels are not carried over.
+	Deck A (Left)	데크 A (왼쪽)
+	Deck B (Right)	데크 B (오른쪽)
+	Crossfader Curve	크로스페이더 곡선
+	BPM Grid Sync	BPM 그리드 동기화
+	Loop Roll	루프 롤
+	Hot Cues	핫 큐
+	AI Stem Separation (Vocals, Drums, Bass, Melodic)	AI 파트 분리 (보컬, 드럼, 베이스, 멜로디)
+	Vinyl Jog Scratch	바이닐 조그 스크래치
+	3-Band Isolator EQ (Hi, Mid, Low)	3밴드 아이솔레이터 EQ
+	DJCraft Real-Time Audio DSP Ready	DJCraft 실시간 오디오 DSP 준비완료
+	Deck C (Left 2)	Deck C
+	Deck D (Right 2)	Deck D

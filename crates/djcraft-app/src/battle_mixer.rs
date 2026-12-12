@@ -2,7 +2,7 @@
 
 use djcraft_audio::output::AudioOutput;
 use djcraft_audio::{DeckId, DeckState, RecordingFormat};
-use djcraft_core::i18n::{t, I18nKey};
+use djcraft_core::i18n_craft::tl_for;
 use djcraft_core::Command;
 
 use super::default_recording_path;
@@ -18,9 +18,12 @@ impl super::DjCraftApp {
                 ui.add_sized(
                     [title_w, 18.0],
                     egui::Label::new(
-                        egui::RichText::new(t(I18nKey::BattleMixer, self.locale))
-                            .strong()
-                            .color(palette.text_primary),
+                        egui::RichText::new(tl_for(
+                            self.locale.code(),
+                            "Battle Mixer (3-Band EQ, Faders, Magnetic Crossfader)",
+                        ))
+                        .strong()
+                        .color(palette.text_primary),
                     )
                     .truncate(),
                 );
@@ -432,7 +435,7 @@ impl super::DjCraftApp {
         // Dual-Bus Headphone PFL Pre-Cue Strip
         ui.horizontal_wrapped(|ui| {
             ui.label(
-                egui::RichText::new(t(I18nKey::HeadphonePfl, self.locale))
+                egui::RichText::new(tl_for(self.locale.code(), "Headphone PFL:"))
                     .strong()
                     .color(palette.text_primary),
             );
@@ -577,7 +580,7 @@ impl super::DjCraftApp {
         // Live Lossless WAV / FLAC Mix Recorder Strip
         ui.horizontal_wrapped(|ui| {
             ui.label(
-                egui::RichText::new(t(I18nKey::MixRecorder, self.locale))
+                egui::RichText::new(tl_for(self.locale.code(), "Mix Recorder:"))
                     .strong()
                     .color(palette.text_primary),
             );
