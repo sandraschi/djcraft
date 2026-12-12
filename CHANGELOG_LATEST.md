@@ -1,22 +1,3 @@
-# DjCraft v0.6.0
-
-Changes since v0.5.0:
-
-- feat(i18n): seed djcraft TSV catalogs, migrate render sites to tl_for
-- feat(i18n): wire storytold craft-i18n shared plumbing (English-only)
-
-## Install
-
-Download the per-user `djcraft-0.6.0-setup.exe` (no admin rights, adds a
-Start Menu entry and an uninstaller) or the plain `.exe` files below.
-`SHA256SUMS.txt` lists the checksums. The owner's manual is attached as PDF
-(print, A5) and EPUB (phone, tablet, e-reader). The exes are unsigned:
-Windows SmartScreen may ask, choose "More info" then "Run anyway".
-
----
-
-_Previous release notes, kept for reference (full history in CHANGELOG.md):_
-
 # DjCraft v0.5.0
 
 Changes since v0.4.0:
