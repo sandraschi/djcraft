@@ -11,6 +11,8 @@ DJCraft Pro is a local-first, 100% Safe Rust (`#![forbid(unsafe_code)]`) 4-deck 
 2. **Load Audio**: Click `AUDIO` / `LOAD` on any deck (MP3, WAV, FLAC, OGG, M4A), drag audio files/folders from your file manager onto the window, or pick a track in **`CRATES & GIG PREP`** / **`BOOTH + CRATE`** and click `A`, `B`, `C`, or `D`.
 3. **Start Playback**: Click **`PLAY`** on the deck (turns green **`PAUSE`** while playing), or press **`Space`** for Deck A and **`Shift+Space`** for Deck B.
 4. **Verify Audio Routing**: Make sure the deck's channel volume fader (`CH A` / `CH B`) is raised, `MST` Master Loudness is above 0%, `MUTE` is off, and the Magnetic crossfader is centered (`0.0`) or moved toward the playing deck.
+5. **Mix to the second deck**: load a track on Deck B, press Auto-Sync BPM in Commands, and move
+   the crossfader over.
 
 ### Menu-First UI, Workspace Modes & Layouts
 - **Standard Menu Bar** (`File / Edit / View / Insert / Modify / Commands / Window / Help`):
