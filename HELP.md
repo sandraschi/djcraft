@@ -89,3 +89,34 @@ DJCraft Pro is a local-first, 100% Safe Rust (`#![forbid(unsafe_code)]`) 4-deck 
 - **Deck B loaded but not audible**: Verify `PLAY` is active (`PAUSE`), `CH B` fader is up, and crossfader is not pulled full left (`-1.0`).
 - **FFmpeg on PATH**: Required for native video playback and FLAC mix transcoding (FLAC falls back to WAV if `ffmpeg` is absent).
 - **Zero-Unsafe & Clamping**: All workspace crates enforce `#![forbid(unsafe_code)]` and strict L1 parameter clamping.
+- **Protect your ears and the PA**: check levels with PFL before you open a channel, and keep
+  the master below clipping. Scratching and FX can jump in level.
+- **Stems need the models pack**: without `%LOCALAPPDATA%\djcraft\Models` the stem knobs have
+  nothing to separate; DJCraft says so instead of failing silently.
+- **Link and the iPad remote use the network**: LINK joins a UDP multicast group on your LAN;
+  set a PIN for the touch remote.
+- **The optional LLM chat** sends what you type to the endpoint you configured.
+- **Your library and cues** live in `%LOCALAPPDATA%\djcraft\crates.db`; back it up before a gig
+  laptop swap.
+
+## 5. Tips & Tricks
+
+- Run `crate-analyze` on a crate before the gig so BPM and Camelot keys are ready.
+- Filter the crate by Camelot key to find tracks that mix harmonically with the playing deck.
+- Set hot cues once; they are saved per file and come back whenever the track is loaded.
+- Use Split Cue with a splitter cable when you only have one audio output.
+- Pick a Booth Layout under View instead of arranging panels by hand.
+
+## 6. Planned Extensions
+
+From `docs/TIERED_PLAN.md` and `docs/NEXTGEN_DJ_ROADMAP.md` (as of 2026-12-13):
+
+- An out-of-process, crash-isolated plugin host, so plugins cannot take DJCraft down.
+- CLAP plugins first; an optional VST3 bridge in the same sidecar later.
+- A recommended starter set of FX plugins.
+
+## 7. Other Crafts
+
+- **SynthCraft** syncs its tempo with DJCraft live (through DJCraft's local `live.port`) and
+  renders stems for it.
+- No other craft exchanges data with DJCraft yet (as of 2026-12-13).
