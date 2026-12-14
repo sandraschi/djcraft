@@ -1,0 +1,17 @@
+# DJCraft app catalog (Japanese). Columns: context, English source, translation.
+# Empty context = plain lookup. English is the key; missing rows fall back to English.
+# LIVE CONSOLE / CRATES & GIG PREP / Battle Mixer / PFL / recorder / PLAY / PAUSE
+# intentionally omitted: the legacy table fell back to English for these, and the
+# old "(JP)" placeholder labels are not carried over.
+	Deck A (Left)	デッキ A (左側)
+	Deck B (Right)	デッキ B (右側)
+	Crossfader Curve	クロスフェーダー特性
+	BPM Grid Sync	BPM グリッド同期 (SYNC)
+	Loop Roll	ループ・ロール
+	Hot Cues	ホットキュー
+	AI Stem Separation (Vocals, Drums, Bass, Melodic)	AI音源分離 (ボーカル・ドラム・ベース・メロディ)
+	Vinyl Jog Scratch	ヴァイナル・ジョグスクラッチ
+	3-Band Isolator EQ (Hi, Mid, Low)	3バンド アイソレーターEQ
+	DJCraft Real-Time Audio DSP Ready	DJCraft リアルタイム音響DSP 準備完了
+	Deck C (Left 2)	Deck C
+	Deck D (Right 2)	Deck D

@@ -32,7 +32,8 @@ use djcraft_audio::{
     DrumGenre, DvsCarrier, DvsInputStream, DvsTelemetry, FxPackPreset, RecordingFormat,
     SamplePlayMode, SampleSlice, TrackMeta, SAMPLER_BANKS, SAMPLER_SLOTS,
 };
-use djcraft_core::i18n::{t, AppLocale, I18nKey};
+use djcraft_core::i18n::AppLocale;
+use djcraft_core::i18n_craft::tl_for;
 use djcraft_core::{
     action_to_command, batch_stem_folder, resolve_dettato_binary, resolve_mixxxxx_binary,
     AiChatConfig, AiProvider, Command, ControllerProfileId, CrateNode, CrateQuery, CrateSortField,
@@ -2234,10 +2235,10 @@ impl DjCraftApp {
 
     fn deck_localized_label(&self, deck_id: DeckId) -> &'static str {
         match deck_id {
-            DeckId::DeckA => t(I18nKey::DeckA, self.locale),
-            DeckId::DeckB => t(I18nKey::DeckB, self.locale),
-            DeckId::DeckC => t(I18nKey::DeckC, self.locale),
-            DeckId::DeckD => t(I18nKey::DeckD, self.locale),
+            DeckId::DeckA => tl_for(self.locale.code(), "Deck A (Left)"),
+            DeckId::DeckB => tl_for(self.locale.code(), "Deck B (Right)"),
+            DeckId::DeckC => tl_for(self.locale.code(), "Deck C (Left 2)"),
+            DeckId::DeckD => tl_for(self.locale.code(), "Deck D (Right 2)"),
         }
     }
 
@@ -2392,9 +2393,9 @@ impl DjCraftApp {
                     ui.vertical(|ui| {
                         ui.horizontal_wrapped(|ui| {
                             let play_lbl = if d.is_playing {
-                                t(I18nKey::Pause, self.locale)
+                                tl_for(self.locale.code(), "PAUSE")
                             } else {
-                                t(I18nKey::Play, self.locale)
+                                tl_for(self.locale.code(), "PLAY")
                             };
                             let play_fill = if d.is_playing {
                                 egui::Color32::from_rgb(22, 163, 74)
@@ -2713,9 +2714,9 @@ impl DjCraftApp {
                 });
                 ui.horizontal_wrapped(|ui| {
                     let play_lbl = if d.is_playing {
-                        t(I18nKey::Pause, self.locale)
+                        tl_for(self.locale.code(), "PAUSE")
                     } else {
-                        t(I18nKey::Play, self.locale)
+                        tl_for(self.locale.code(), "PLAY")
                     };
                     let play_fill = if d.is_playing {
                         egui::Color32::from_rgb(22, 163, 74)
@@ -2900,7 +2901,7 @@ impl DjCraftApp {
             // 8 RGB MPC Performance Pads (right-click CUE 1..4 to rename, recolor & set behavior)
             theme::card_frame(ui, palette, |ui| {
                 ui.label(
-                    egui::RichText::new(t(I18nKey::HotCue, self.locale))
+                    egui::RichText::new(tl_for(self.locale.code(), "Hot Cues"))
                         .size(11.5)
                         .color(palette.text_secondary),
                 );
@@ -2963,7 +2964,7 @@ impl DjCraftApp {
             theme::card_frame(ui, palette, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        egui::RichText::new(t(I18nKey::StemSeparation, self.locale))
+                        egui::RichText::new(tl_for(self.locale.code(), "AI Stem Separation (Vocals, Drums, Bass, Melodic)"))
                             .size(11.5)
                             .color(palette.text_secondary),
                     );
@@ -3682,12 +3683,12 @@ impl eframe::App for DjCraftApp {
                         for (mode, lbl) in [
                             (
                                 WorkspaceMode::LiveConsole,
-                                t(I18nKey::LiveConsole, self.locale),
+                                tl_for(self.locale.code(), "LIVE CONSOLE"),
                             ),
                             (WorkspaceMode::BoothAndCrate, "BOOTH + CRATE"),
                             (
                                 WorkspaceMode::CratesGigPrep,
-                                t(I18nKey::CratesGigPrep, self.locale),
+                                tl_for(self.locale.code(), "CRATES & GIG PREP"),
                             ),
                         ] {
                             if ui
@@ -3995,8 +3996,11 @@ impl eframe::App for DjCraftApp {
                                 {
                                     self.prefs.locale = *loc_item;
                                     self.prefs.save();
-                                    self.status_msg =
-                                        t(I18nKey::StatusReady, *loc_item).to_string();
+                                    self.status_msg = tl_for(
+                                        loc_item.code(),
+                                        "DJCraft Real-Time Audio DSP Ready",
+                                    )
+                                    .to_string();
                                 }
                             }
                         });
@@ -4067,9 +4071,13 @@ impl eframe::App for DjCraftApp {
                         ui.strong(egui::RichText::new("DJCraft Pro").color(palette.deck_a));
                         ui.separator();
                         let mode_lbl = match self.workspace_mode {
-                            WorkspaceMode::LiveConsole => t(I18nKey::LiveConsole, self.locale),
+                            WorkspaceMode::LiveConsole => {
+                                tl_for(self.locale.code(), "LIVE CONSOLE")
+                            }
                             WorkspaceMode::BoothAndCrate => "BOOTH + CRATE",
-                            WorkspaceMode::CratesGigPrep => t(I18nKey::CratesGigPrep, self.locale),
+                            WorkspaceMode::CratesGigPrep => {
+                                tl_for(self.locale.code(), "CRATES & GIG PREP")
+                            }
                             WorkspaceMode::Settings => "SETTINGS",
                         };
                         egui::ComboBox::from_id_salt("top_workspace_mode")
@@ -4079,7 +4087,7 @@ impl eframe::App for DjCraftApp {
                                 ui.selectable_value(
                                     &mut self.workspace_mode,
                                     WorkspaceMode::LiveConsole,
-                                    t(I18nKey::LiveConsole, self.locale),
+                                    tl_for(self.locale.code(), "LIVE CONSOLE"),
                                 );
                                 ui.selectable_value(
                                     &mut self.workspace_mode,
@@ -4089,7 +4097,7 @@ impl eframe::App for DjCraftApp {
                                 ui.selectable_value(
                                     &mut self.workspace_mode,
                                     WorkspaceMode::CratesGigPrep,
-                                    t(I18nKey::CratesGigPrep, self.locale),
+                                    tl_for(self.locale.code(), "CRATES & GIG PREP"),
                                 );
                                 if ui
                                     .selectable_label(
