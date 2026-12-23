@@ -34,7 +34,7 @@ impl Default for SetAutomationState {
             speed: 1.0,
             started_at: None,
             next_step: 0,
-            last_step_label: "Idle — load a .djset.json or record your own macro.".to_string(),
+            last_step_label: "Idle - load a .djset.json or record your own macro.".to_string(),
             recording: false,
             record_started_at: None,
             recorded_steps: Vec::new(),
@@ -65,7 +65,7 @@ impl Default for Room2AutoplayState {
             enabled: false,
             shuffle: false,
             volume: 0.85,
-            status: "Room 2 idle — pick an output device and prepared crate.".to_string(),
+            status: "Room 2 idle - pick an output device and prepared crate.".to_string(),
         }
     }
 }

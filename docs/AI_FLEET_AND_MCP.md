@@ -15,7 +15,7 @@ Open the **AI Chat & Workflows** dock tab:
 
 ## 1.5. iPad / Tablet Multi-Touch Remote (LAN PWA, `touch_remote.rs`)
 
-Control DJCraft over local Wi-Fi from any iPad or tablet browser — zero Apple App Store or Xcode required:
+Control DJCraft over local Wi-Fi from any iPad or tablet browser - zero Apple App Store or Xcode required:
 - Open **Settings (`Ctrl+,`) -> AI & External Bridges -> Start iPad Touch Remote** (default port `14119`, disabled by default so standalone runs bind zero LAN ports).
 - Open the displayed LAN URL (e.g. `http://192.168.x.x:14119`) in **iPad Safari -> Share -> Add to Home Screen** for fullscreen landscape multi-touch mode.
 - **3 Multi-Touch Tabs (`PointerEvent` per finger)**:

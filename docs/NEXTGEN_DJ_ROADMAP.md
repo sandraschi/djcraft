@@ -35,7 +35,7 @@
 
 Dedicated DJ controllers and club CDJs (CDJ-3000 / Opus Quad) run embedded ARM/SHARC DSPs with 1-4 GB RAM and no discrete GPU. Goliath (**Ryzen 9 5900X 24 threads**, **64 GB RAM**, **RTX 4090 24 GB VRAM / 82 TFLOPS FP32**) unlocks:
 
-1. **Sub-5-Second GPU 4-Stem Separation on Deck Load:** Running HTDemucs (`demucs --device cuda`) or local ONNX/Candle inference on the RTX 4090 separates a full 5-minute track into Vocals, Drums, Bass, and Other faster than a DJ cues the first 8 bars — with zero impact on the WASAPI audio thread.
+1. **Sub-5-Second GPU 4-Stem Separation on Deck Load:** Running HTDemucs (`demucs --device cuda`) or local ONNX/Candle inference on the RTX 4090 separates a full 5-minute track into Vocals, Drums, Bass, and Other faster than a DJ cues the first 8 bars - with zero impact on the WASAPI audio thread.
 2. **24-Thread Parallel Crate Analysis:** Batch-analyzing BPM, beatgrid, Krumhansl-Schmuckler Camelot Key, LUFS Auto-Gain, 3-band RGB waveform, and Phrase structure across a 500-track gig crate in seconds using `std::thread::scope`.
 3. **Zero-Drop 4-Deck High-Quality Key-Lock & Stereo Multi-FX:** 24 high-IPC cores let all 4 decks run refined NCC WSOLA / phase-vocoder keylock, 12-effect stereo FX chains, 16-step drum synthesis, and lossless FLAC/WAV recording simultaneously at <15% CPU.
 4. **64 GB RAM Full-Crate Pre-Caching:** Entire 4-hour sets (200+ lossless FLAC tracks + 4-stem WAVs) can stay RAM-resident for instant zero-seek hot-cue jumps, scratch reversals, and zero disk stalls.

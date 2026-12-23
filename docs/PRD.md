@@ -1,4 +1,4 @@
-# DJCraft — Product Requirements Document (PRD)
+# DJCraft - Product Requirements Document (PRD)
 
 **Document Identifier:** `CRAFT-PRD-2026-DJ-001`  
 **Version:** 1.0.0  
