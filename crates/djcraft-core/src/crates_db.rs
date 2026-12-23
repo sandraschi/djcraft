@@ -241,6 +241,11 @@ impl CrateStore {
                 ",
             )
             .map_err(|e| DjError::Deck(format!("Crates schema init failed: {e}")))?;
+        crate::library_import::migrate(&self.conn)?;
+        // Readers are not blocked while an import writes on another connection.
+        let _ = self
+            .conn
+            .query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0));
         Ok(())
     }
 

@@ -13,6 +13,7 @@ pub mod i18n;
 pub mod i18n_craft;
 pub mod id3_cues;
 pub mod ipc;
+pub mod library_import;
 pub mod lighting;
 pub mod link;
 pub mod midi;
@@ -49,6 +50,9 @@ pub use id3_cues::{
 pub use ipc::{
     live_port_path, send_ipc_request, send_ipc_request_to_port, start_ipc_server, IpcReceiver,
     IpcRequest, IpcResponse,
+};
+pub use library_import::{
+    ImportOptions, ImportOutcome, ImportedCue, ImportedLibrary, ImportedPlaylist, ImportedTrack,
 };
 pub use lighting::{
     encode_artnet_dmx, encode_sacn_e131, FixtureKind, LightingEngine, LightingProtocol,
