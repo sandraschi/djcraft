@@ -10,6 +10,7 @@
 //! running the same import twice changes nothing.
 
 pub mod mixxx;
+pub mod vdj_db;
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -109,13 +110,14 @@ impl ImportOutcome {
 }
 
 /// Formats [`read_library`] understands.
-pub const LIBRARY_FORMATS: [&str; 1] = ["mixxx"];
+pub const LIBRARY_FORMATS: [&str; 2] = ["mixxx", "vdj-db"];
 
 /// Reads another application's library. `path` is the database file (or, for `engine`, the
 /// `Engine Library` folder).
 pub fn read_library(format: &str, path: &Path) -> Result<ImportedLibrary, DjError> {
     match format {
         "mixxx" => mixxx::read_mixxx_library(path),
+        "vdj-db" => vdj_db::read_vdj_database(path),
         other => Err(DjError::Deck(format!(
             "Unknown library format '{other}'. Expected one of: {}",
             LIBRARY_FORMATS.join(", ")
