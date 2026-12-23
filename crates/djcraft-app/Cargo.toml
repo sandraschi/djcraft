@@ -26,3 +26,7 @@ tokio.workspace = true
 thiserror.workspace = true
 chrono.workspace = true
 rfd.workspace = true
+
+[features]
+# Runs the JavaScript part of Mixxx controller mappings (jog wheels, shift layers, LEDs).
+controller-scripts = ["djcraft-core/controller-scripts"]

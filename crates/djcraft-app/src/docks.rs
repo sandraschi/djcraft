@@ -489,6 +489,7 @@ impl super::DjCraftApp {
                     }
                 }
             });
+            self.controller_mapping_ui(ui);
 
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {

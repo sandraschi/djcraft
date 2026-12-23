@@ -160,6 +160,14 @@ enum Commands {
     MidiImportXml { path: String },
     /// List active MIDI mapping rules
     MidiRules,
+    /// Load a Mixxx controller mapping (.midi.xml), operate every control once without the
+    /// controller and report script errors and controls DJCraft has no counterpart for
+    ControllerCheck {
+        path: String,
+        /// Extra folder to look for script files in (Mixxx's controller folders are searched anyway)
+        #[arg(long)]
+        scripts: Vec<String>,
+    },
     /// Create a crate or subcrate in SQLite
     CrateCreate {
         name: String,
@@ -733,6 +741,22 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 serde_json::to_string_pretty(&serde_json::json!({
                     "imported_rules": count,
                     "profile": mgr.active_profile.label()
+                }))?
+            );
+        }
+        Commands::ControllerCheck { path, scripts } => {
+            use djcraft_core::controller_script::{mixxx_controller_dirs, ScriptSession};
+            let mut dirs: Vec<std::path::PathBuf> = scripts.iter().map(Into::into).collect();
+            dirs.extend(mixxx_controller_dirs());
+            let mut session = ScriptSession::load(Path::new(&path), &dirs)?;
+            let mut orch = DjOrchestrator::default();
+            let (messages_in, messages_out) = session.exercise(&mut orch);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "messages_in": messages_in,
+                    "messages_out": messages_out,
+                    "report": session.report(),
                 }))?
             );
         }

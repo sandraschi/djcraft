@@ -3,6 +3,7 @@
 
 mod audio_controls;
 mod battle_mixer;
+mod controller_mapping;
 mod crash;
 mod crate_view;
 mod docks;
@@ -473,6 +474,10 @@ struct DjCraftApp {
     // Hardware MIDI Controller Engine (Rane Twelve MKII, Rane Seventy-Two MKII, Pioneer, Hercules)
     midi: MidiControllerManager,
     midi_ports: Vec<String>,
+    /// A loaded Mixxx controller mapping; replaces the built-in profile while set.
+    controller_mapping: Option<controller_mapping::ControllerMapping>,
+    /// Library row the controller's browse knob points at.
+    controller_cursor: usize,
 
     // Persistent SQLite Crate & Subcrate Library
     crate_store: Option<CrateStore>,
@@ -781,6 +786,8 @@ impl DjCraftApp {
 
             midi: MidiControllerManager::new(),
             midi_ports,
+            controller_mapping: None,
+            controller_cursor: 0,
 
             crate_store,
             crate_nodes: Vec::new(),
@@ -3177,6 +3184,7 @@ fn switch_on_hover(ctx: &egui::Context, titles: &[egui::Response]) {
 
 impl eframe::App for DjCraftApp {
     fn on_exit(&mut self) {
+        self.unload_controller_mapping();
         self.mark_session_clean();
     }
 
@@ -3271,6 +3279,8 @@ impl eframe::App for DjCraftApp {
         let ctx = ui.ctx().clone();
         self.poll_live_stem_jobs(&ctx);
 
+        // A loaded controller mapping takes the port; otherwise the built-in profile does.
+        let scripted_controller = self.tick_controller_mapping();
         // Poll hardware MIDI controllers (Rane Twelve MKII, Rane Seventy-Two MKII, etc.)
         for (action, val) in self.midi.poll_actions() {
             let eq = match action {
@@ -3312,7 +3322,9 @@ impl eframe::App for DjCraftApp {
                 self.orch.deck_d.hot_cue_seconds.map(|c| c.is_some()),
             ),
         ];
-        self.midi.sync_deck_leds(&led_snap);
+        if !scripted_controller {
+            self.midi.sync_deck_leds(&led_snap);
+        }
 
         // Ctrl + MouseWheel zoom
         let scroll_delta = ctx.input(|i| {

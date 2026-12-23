@@ -31,6 +31,32 @@ fn ci() -> i32 {
             ],
         ),
         ("cargo", &["test", "--workspace"]),
+        // The controller script engine is an optional feature; keep it building and tested.
+        (
+            "cargo",
+            &[
+                "clippy",
+                "-p",
+                "djcraft-core",
+                "--all-targets",
+                "--features",
+                "controller-scripts",
+                "--",
+                "-D",
+                "warnings",
+            ],
+        ),
+        (
+            "cargo",
+            &[
+                "test",
+                "-p",
+                "djcraft-core",
+                "--features",
+                "controller-scripts",
+                "controller_script",
+            ],
+        ),
     ];
     for (cmd, args) in steps {
         let code = run(cmd, args);
