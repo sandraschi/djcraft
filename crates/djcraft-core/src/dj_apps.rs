@@ -296,6 +296,23 @@ fn detect_rekordbox(roots: &SearchRoots, out: &mut Vec<DetectedLibrary>) {
     });
 }
 
+/// Sticks and cards prepared for club players carry their own database.
+fn detect_rekordbox_devices(roots: &SearchRoots, out: &mut Vec<DetectedLibrary>) {
+    for drive in &roots.drives {
+        let root = drive.join("PIONEER").join("rekordbox");
+        let databases = database("rekordbox-usb", root.join("export.pdb"));
+        if !databases.is_empty() {
+            out.push(DetectedLibrary {
+                app: DjApp::Rekordbox,
+                root,
+                databases,
+                files: Vec::new(),
+                note: None,
+            });
+        }
+    }
+}
+
 fn detect_mixxx(roots: &SearchRoots, out: &mut Vec<DetectedLibrary>) {
     let homes = [
         roots.local_app_data.as_ref().map(|d| d.join("Mixxx")),
@@ -350,6 +367,7 @@ pub fn detect_dj_libraries(roots: &SearchRoots) -> Vec<DetectedLibrary> {
     detect_serato(roots, &mut out);
     detect_virtualdj(roots, &mut out);
     detect_rekordbox(roots, &mut out);
+    detect_rekordbox_devices(roots, &mut out);
     detect_traktor(roots, &mut out);
     detect_mixxx(roots, &mut out);
     detect_engine(roots, &mut out);
@@ -526,6 +544,7 @@ mod tests {
         tree.file("Local/Mixxx/mixxxdb.sqlite", "");
         tree.file("Music/Engine Library/Database2/m.db", "");
         tree.file("DriveE/Engine Library/m.db", "");
+        tree.file("DriveE/PIONEER/rekordbox/export.pdb", "");
 
         let libs = detect_dj_libraries(&tree.roots());
         let serato = find(&libs, DjApp::Serato);
@@ -546,7 +565,16 @@ mod tests {
             .iter()
             .any(|l| l.databases.len() == 1 && l.databases[0].format == "vdj-db"));
 
-        assert_eq!(find(&libs, DjApp::Rekordbox).files.len(), 1);
+        let rb: Vec<_> = libs.iter().filter(|l| l.app == DjApp::Rekordbox).collect();
+        assert_eq!(
+            rb.len(),
+            2,
+            "the xml export and the device export on the drive"
+        );
+        assert!(rb.iter().any(|l| l.files.len() == 1));
+        assert!(rb
+            .iter()
+            .any(|l| l.databases.len() == 1 && l.databases[0].format == "rekordbox-usb"));
         assert_eq!(find(&libs, DjApp::Traktor).files.len(), 1);
         assert_eq!(find(&libs, DjApp::Mixxx).databases[0].format, "mixxx");
 

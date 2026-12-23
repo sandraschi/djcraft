@@ -79,7 +79,7 @@ enum Commands {
     },
     /// Import a whole library from another DJ application (tracks, tempo, key, cues, playlists)
     LibraryImport {
-        /// mixxx, vdj-db, serato-db or engine
+        /// mixxx, vdj-db, serato-db, engine or rekordbox-usb
         #[arg(long)]
         format: String,
         /// The other application's database file (for engine: the Engine Library folder)

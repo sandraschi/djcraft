@@ -187,11 +187,11 @@ fn main() {
                         },
                         {
                             "name": "djcraft_crate_import",
-                            "description": "Import into DJCraft. Playlist files: Serato DJ (.crate), VirtualDJ (.vdjfolder / .m3u / .m3u8), Rekordbox XML (rekordbox.xml), Traktor Pro 4 (collection.nml). Whole libraries with tempo, key and cues: mixxx (mixxxdb.sqlite), vdj-db (database.xml), serato-db (database V2), engine (the Engine Library folder). dry_run reports what a whole-library import would do without writing.",
+                            "description": "Import into DJCraft. Playlist files: Serato DJ (.crate), VirtualDJ (.vdjfolder / .m3u / .m3u8), Rekordbox XML (rekordbox.xml), Traktor Pro 4 (collection.nml). Whole libraries with tempo, key and cues: mixxx (mixxxdb.sqlite), vdj-db (database.xml), serato-db (database V2), engine (the Engine Library folder), rekordbox-usb (a drive prepared for club players, or its PIONEER/rekordbox/export.pdb). dry_run reports what a whole-library import would do without writing.",
                             "inputSchema": {
                                 "type": "object",
                                 "properties": {
-                                    "format": { "type": "string", "enum": ["serato", "vdj", "rekordbox", "traktor", "mixxx", "vdj-db", "serato-db", "engine"] },
+                                    "format": { "type": "string", "enum": ["serato", "vdj", "rekordbox", "traktor", "mixxx", "vdj-db", "serato-db", "engine", "rekordbox-usb"] },
                                     "path": { "type": "string" },
                                     "dry_run": { "type": "boolean" }
                                 },
@@ -782,7 +782,7 @@ fn main() {
                                         djcraft_core::import_traktor_nml_file(&store, Path::new(path))
                                     }
                                     _ => Err(djcraft_core::DjError::Deck(format!(
-                                        "Unsupported format '{fmt}'. Expected serato, vdj, rekordbox, traktor, mixxx, vdj-db, serato-db or engine."
+                                        "Unsupported format '{fmt}'. Expected serato, vdj, rekordbox, traktor, mixxx, vdj-db, serato-db, engine or rekordbox-usb."
                                     ))),
                                 };
                                         match res {
