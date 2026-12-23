@@ -1276,6 +1276,7 @@ impl DjCraftApp {
                 Ok(outcome) => djcraft_core::IpcResponse::ok(serde_json::json!({
                     "orchestrator": outcome.data,
                     "audio_active": self.audio_out.active,
+                    "audio_dropouts": self.audio_out.dropout_count(),
                     "audio_device": self.audio_out.device_name,
                     "headphone_device": self.selected_headphone_device,
                     "split_cue": self.orch.headphone_split_cue,

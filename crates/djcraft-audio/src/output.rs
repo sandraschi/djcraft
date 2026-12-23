@@ -7,12 +7,24 @@
 //!    lossless WAV/FLAC recording tap.
 //! 2. **Headphone PFL Cue Bus**: optional second WASAPI output device fed from a bounded ring
 //!    buffer with Pre-Fader Listen (PFL) + Cue/PGM blend + Cue Volume.
+//!
+//! ## Who touches the mix state
+//!
+//! While a stream runs, the audio callback is the only regular user of the mix lock, so it gets
+//! it uncontended. Everything the UI does per frame goes through the `MixCmd` queue (deck and
+//! mixer sync, track and stem swaps, FX, headphone mix, crossfader settings, sampler and
+//! sequencer). What the audio side replaces comes back on the `Trash` queue and is freed on the
+//! UI thread. What the UI displays is read from atomics and the `MixReadback` snapshot.
+//!
+//! A few one-off user actions still take the lock for a few microseconds: starting and stopping
+//! a recording, changing the headphone device, the SynthCraft aux send/return and reading the
+//! sampler slot names. The callback's bounded spin (`lock_mix`) covers those.
 
 use std::collections::VecDeque;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
@@ -22,7 +34,7 @@ use cpal::{SampleFormat, Stream};
 use crate::dsp::{sample_varispeed, DecodedAudio, ThreeBandEq, WsolaDeckState};
 use crate::fx::{BipolarFilter, FxStemScope, FxTarget, FxUnitDsp, FxUnitParams};
 use crate::recorder::{ActiveRecording, RecordingFormat, RecordingStopReport, RecordingTap};
-use crate::sampler::{SamplePlayMode, SamplerEngine, SAMPLER_SLOTS};
+use crate::sampler::{SamplePlayMode, SamplerEngine, SAMPLER_BANKS, SAMPLER_SLOTS};
 use crate::stem_track::{StemTrack, STEM_CHUNK_FRAMES, STEM_SAMPLE_RATE};
 use crate::studio::{DrumGenre, StepSequencer, STEP_COUNT, STEP_LANES};
 use crate::{AudioEngine, DeckId, DeckState};
@@ -37,7 +49,39 @@ const STEM_RAMP: f32 = 1.0 / 1024.0;
 /// Stems fade out this many stem frames before a region that is not separated yet.
 const STEM_LOOKAHEAD: usize = 2048;
 
-enum SamplerCmd {
+/// Everything the UI changes on the live mix. The audio thread drains the queue; the UI does
+/// not take the mix lock while a stream is running, so the callback never waits for it.
+enum MixCmd {
+    /// Per-frame deck and mixer state. `out_sample_rate` is the device rate, the fallback for
+    /// decks without decoded audio.
+    Sync {
+        decks: Box<[DeckState; 4]>,
+        crossfader: f64,
+        master_volume: f64,
+        muted: bool,
+        out_sample_rate: u32,
+    },
+    /// Swap a deck's audio. The time-stretcher is built on the UI thread and shipped along.
+    SetDeckAudio {
+        deck_idx: usize,
+        audio: Option<Arc<DecodedAudio>>,
+        wsola: Option<Box<WsolaDeckState>>,
+    },
+    SetDeckStems {
+        deck_idx: usize,
+        stems: Option<Arc<StemTrack>>,
+    },
+    SetHeadphoneMix {
+        cue_volume: f64,
+        cue_mix: f64,
+        split_cue: bool,
+    },
+    SetFxUnits(Box<[FxUnitParams; 2]>),
+    SetCrossfaderCurve {
+        curve: crate::CrossfaderCurve,
+        reverse: bool,
+    },
+    SetStemCrossfaderMode(crate::StemCrossfaderMode),
     Trigger {
         bank: usize,
         slot: usize,
@@ -71,6 +115,40 @@ enum SamplerCmd {
     SeqSetVolume(f32),
 }
 
+/// Values the audio thread has replaced. They go back to the UI thread to be freed there:
+/// dropping a decoded track inside the callback would stall it.
+#[allow(dead_code)] // the payloads exist only to be dropped on the UI thread
+enum Trash {
+    Decks(Box<[DeckState; 4]>),
+    Fx(Box<[FxUnitParams; 2]>),
+    Audio(Arc<DecodedAudio>),
+    Stems(Arc<StemTrack>),
+    Wsola(Box<WsolaDeckState>),
+}
+
+const TRASH_CAPACITY: usize = 256;
+
+/// What the UI shows of the audio side. The callback publishes it after every buffer with a
+/// `try_lock`, so a UI read never makes the audio thread wait.
+#[derive(Clone, Copy)]
+struct MixReadback {
+    sampler_active: [[bool; SAMPLER_SLOTS]; SAMPLER_BANKS],
+    seq_enabled: bool,
+    seq_step: usize,
+    seq_steps: [[bool; STEP_COUNT]; STEP_LANES],
+}
+
+impl Default for MixReadback {
+    fn default() -> Self {
+        Self {
+            sampler_active: [[false; SAMPLER_SLOTS]; SAMPLER_BANKS],
+            seq_enabled: false,
+            seq_step: 0,
+            seq_steps: [[false; STEP_COUNT]; STEP_LANES],
+        }
+    }
+}
+
 struct LiveMixState {
     decks: [DeckState; 4],
     decoded: [Option<Arc<DecodedAudio>>; 4],
@@ -84,7 +162,9 @@ struct LiveMixState {
     fx_params: [FxUnitParams; 2],
     sampler: SamplerEngine,
     sequencer: StepSequencer,
-    sampler_rx: Option<Receiver<SamplerCmd>>,
+    cmd_rx: Option<Receiver<MixCmd>>,
+    trash_tx: Option<SyncSender<Trash>>,
+    readback: Arc<Mutex<MixReadback>>,
     crossfader: f64,
     crossfader_curve: crate::CrossfaderCurve,
     crossfader_reverse: bool,
@@ -246,7 +326,9 @@ impl LiveMixState {
             fx_params: [FxUnitParams::default_unit(0), FxUnitParams::default_unit(1)],
             sampler: SamplerEngine::new(sample_rate),
             sequencer: StepSequencer::new(sample_rate),
-            sampler_rx: None,
+            cmd_rx: None,
+            trash_tx: None,
+            readback: Arc::new(Mutex::new(MixReadback::default())),
             crossfader: 0.0,
             crossfader_curve: crate::CrossfaderCurve::Smooth,
             crossfader_reverse: false,
@@ -277,7 +359,10 @@ pub struct AudioOutput {
     headphone_stream: Option<Stream>,
     state: Arc<Mutex<LiveMixState>>,
     cue_ring: Arc<Mutex<VecDeque<(f32, f32)>>>,
-    sampler_tx: Sender<SamplerCmd>,
+    cmd_tx: Sender<MixCmd>,
+    trash_rx: Receiver<Trash>,
+    readback: Arc<Mutex<MixReadback>>,
+    limiter_gr_db: Arc<AtomicU32>,
     active_recording: Option<ActiveRecording>,
     /// Set by the master stream's error callback; cleared by `recover_if_lost`.
     stream_lost: Arc<AtomicBool>,
@@ -485,9 +570,13 @@ impl AudioOutput {
     /// Never panics: if no audio device is present, returns an inactive handle with `error`
     /// that [`AudioOutput::recover_if_lost`] keeps retrying, so a device plugged in later works.
     pub fn start_default() -> Self {
-        let (sampler_tx, sampler_rx) = mpsc::channel();
+        let (cmd_tx, cmd_rx) = mpsc::channel();
         let mut mix = LiveMixState::new(44100);
-        mix.sampler_rx = Some(sampler_rx);
+        mix.cmd_rx = Some(cmd_rx);
+        let (trash_tx, trash_rx) = mpsc::sync_channel(TRASH_CAPACITY);
+        mix.trash_tx = Some(trash_tx);
+        let readback = Arc::clone(&mix.readback);
+        let limiter_gr_db = Arc::clone(&mix.limiter_gr_db);
         let state = Arc::new(Mutex::new(mix));
         let cue_ring = Arc::new(Mutex::new(VecDeque::with_capacity(CUE_RING_CAPACITY)));
         let stream_lost = Arc::new(AtomicBool::new(false));
@@ -499,7 +588,10 @@ impl AudioOutput {
             headphone_stream: None,
             state,
             cue_ring,
-            sampler_tx,
+            cmd_tx,
+            trash_rx,
+            readback,
+            limiter_gr_db,
             active_recording: None,
             stream_lost,
             headphone_lost: Arc::new(AtomicBool::new(false)),
@@ -739,17 +831,12 @@ impl AudioOutput {
 
     /// Configure crossfader curve (`Smooth`, `Linear`, `ScratchCut`) and Hamster reverse switch.
     pub fn set_crossfader_curve(&self, curve: crate::CrossfaderCurve, reverse: bool) {
-        if let Ok(mut guard) = self.state.lock() {
-            guard.crossfader_curve = curve;
-            guard.crossfader_reverse = reverse;
-        }
+        self.enqueue(MixCmd::SetCrossfaderCurve { curve, reverse });
     }
 
     /// Configure the stem-aware neural crossfader routing mode (`FullMix`, `VocalsOnly`, `DrumsOnly`, `BassSwap`, `InstrumentalOnly`).
     pub fn set_stem_crossfader_mode(&self, mode: crate::StemCrossfaderMode) {
-        if let Ok(mut guard) = self.state.lock() {
-            guard.stem_xf_mode = mode;
-        }
+        self.enqueue(MixCmd::SetStemCrossfaderMode(mode));
     }
 
     /// Integrated loudness of the post-limiter master, LUFS (BS.1770-4). Negative infinity until the meter has gated audio.
@@ -763,11 +850,7 @@ impl AudioOutput {
 
     /// Latest Master Bus soft-knee limiter gain reduction in dB (`0.0` = clean, `> 0.0` = limiting).
     pub fn master_limiter_gr_db(&self) -> f32 {
-        if let Ok(guard) = self.state.lock() {
-            f32::from_bits(guard.limiter_gr_db.load(Ordering::Relaxed))
-        } else {
-            0.0
-        }
+        f32::from_bits(self.limiter_gr_db.load(Ordering::Relaxed))
     }
 
     /// Stop live Master recording and finalize WAV / transcode FLAC.
@@ -803,17 +886,14 @@ impl AudioOutput {
         if deck_idx >= 4 {
             return;
         }
-        if let Ok(mut guard) = self.state.lock() {
-            if let Some(ref a) = audio {
-                guard.wsola[deck_idx] = WsolaDeckState::new(a.sample_rate);
-            } else {
-                guard.wsola[deck_idx].reset(0.0);
-            }
-            guard.decoded[deck_idx] = audio;
-            guard.decoded_stems[deck_idx] = None;
-            guard.stem_amt[deck_idx] = 0.0;
-            guard.play_times[deck_idx] = 0.0;
-        }
+        let wsola = audio
+            .as_ref()
+            .map(|a| Box::new(WsolaDeckState::new(a.sample_rate)));
+        self.enqueue(MixCmd::SetDeckAudio {
+            deck_idx,
+            audio,
+            wsola,
+        });
     }
 
     /// Attach a (possibly still filling) stem track to a deck (0..4). Chunks that are not separated
@@ -822,51 +902,54 @@ impl AudioOutput {
         if deck_idx >= 4 {
             return;
         }
-        if let Ok(mut guard) = self.state.lock() {
-            guard.decoded_stems[deck_idx] = stems;
-            guard.stem_amt[deck_idx] = 0.0;
-        }
+        self.enqueue(MixCmd::SetDeckStems { deck_idx, stems });
     }
 
     /// Update Headphone PFL Cue volume, Cue/PGM blend, and single-device Split Cue mode.
     pub fn set_headphone_mix(&self, cue_volume: f64, cue_mix: f64, split_cue: bool) {
-        if let Ok(mut guard) = self.state.try_lock() {
-            guard.cue_volume = cue_volume.clamp(0.0, 1.0);
-            guard.cue_mix = cue_mix.clamp(0.0, 1.0);
-            guard.split_cue = split_cue;
-        }
+        self.enqueue(MixCmd::SetHeadphoneMix {
+            cue_volume: cue_volume.clamp(0.0, 1.0),
+            cue_mix: cue_mix.clamp(0.0, 1.0),
+            split_cue,
+        });
     }
 
     /// Push live FX 1 & FX 2 unit parameters into the real-time WASAPI mixer (non-blocking).
     pub fn set_fx_units(&self, units: [FxUnitParams; 2]) {
-        if let Ok(mut guard) = self.state.try_lock() {
-            guard.fx_params = [units[0].clone().clamped(), units[1].clone().clamped()];
-        }
+        let [a, b] = units;
+        self.enqueue(MixCmd::SetFxUnits(Box::new([a.clamped(), b.clamped()])));
     }
 
-    fn enqueue_sampler(&self, cmd: SamplerCmd) {
-        if self.sampler_tx.send(cmd).is_err() {
+    fn enqueue(&self, cmd: MixCmd) {
+        if self.cmd_tx.send(cmd).is_err() {
             return;
         }
-        // The live callback drains the queue. Offline (no stream) applies it here
-        // so a pad hit still updates the engine without taking the mix lock on the callback.
+        // The live callback drains the queue. Offline (no stream, or the device is lost) nothing
+        // else holds the mix lock, so the command is applied here and the engine stays current.
         if !self.active {
             if let Ok(mut guard) = self.state.try_lock() {
-                drain_sampler_queue(&mut guard);
+                drain_mix_queue(&mut guard);
+                publish_readback(&guard);
             }
         }
+        self.empty_trash();
+    }
+
+    /// Free, on this (UI) thread, what the audio thread has swapped out.
+    fn empty_trash(&self) {
+        while self.trash_rx.try_recv().is_ok() {}
     }
 
     pub fn trigger_sample(&self, bank: usize, slot: usize) {
-        self.enqueue_sampler(SamplerCmd::Trigger { bank, slot });
+        self.enqueue(MixCmd::Trigger { bank, slot });
     }
 
     pub fn stop_sample(&self, bank: usize, slot: usize) {
-        self.enqueue_sampler(SamplerCmd::Stop { bank, slot });
+        self.enqueue(MixCmd::Stop { bank, slot });
     }
 
     pub fn stop_all_samples(&self) {
-        self.enqueue_sampler(SamplerCmd::StopAll);
+        self.enqueue(MixCmd::StopAll);
     }
 
     pub fn set_sample_slot_audio(
@@ -876,7 +959,7 @@ impl AudioOutput {
         name: String,
         audio: Arc<DecodedAudio>,
     ) {
-        self.enqueue_sampler(SamplerCmd::SetAudio {
+        self.enqueue(MixCmd::SetAudio {
             bank,
             slot,
             name,
@@ -891,7 +974,7 @@ impl AudioOutput {
         mode: SamplePlayMode,
         volume: f32,
     ) {
-        self.enqueue_sampler(SamplerCmd::SetConfig {
+        self.enqueue(MixCmd::SetConfig {
             bank,
             slot,
             mode,
@@ -900,14 +983,13 @@ impl AudioOutput {
     }
 
     pub fn set_sampler_master_volume(&self, volume: f32) {
-        self.enqueue_sampler(SamplerCmd::SetMasterVolume(volume));
+        self.enqueue(MixCmd::SetMasterVolume(volume));
     }
 
     pub fn sampler_active_mask(&self, bank: usize) -> [bool; SAMPLER_SLOTS] {
-        if let Ok(guard) = self.state.try_lock() {
-            guard.sampler.active_mask(bank)
-        } else {
-            [false; SAMPLER_SLOTS]
+        match self.readback.lock() {
+            Ok(rb) if bank < SAMPLER_BANKS => rb.sampler_active[bank],
+            _ => [false; SAMPLER_SLOTS],
         }
     }
 
@@ -922,34 +1004,29 @@ impl AudioOutput {
     }
 
     pub fn set_sequencer_enabled(&self, enabled: bool) {
-        self.enqueue_sampler(SamplerCmd::SeqSetEnabled(enabled));
+        self.enqueue(MixCmd::SeqSetEnabled(enabled));
     }
 
     pub fn set_sequencer_step(&self, lane: usize, step: usize, active: bool) {
-        self.enqueue_sampler(SamplerCmd::SeqSetStep { lane, step, active });
+        self.enqueue(MixCmd::SeqSetStep { lane, step, active });
     }
 
     pub fn set_sequencer_genre(&self, genre: DrumGenre) {
-        self.enqueue_sampler(SamplerCmd::SeqSetGenre(genre));
+        self.enqueue(MixCmd::SeqSetGenre(genre));
     }
 
     pub fn clear_sequencer(&self) {
-        self.enqueue_sampler(SamplerCmd::SeqClear);
+        self.enqueue(MixCmd::SeqClear);
     }
 
     pub fn set_sequencer_volume(&self, volume: f32) {
-        self.enqueue_sampler(SamplerCmd::SeqSetVolume(volume));
+        self.enqueue(MixCmd::SeqSetVolume(volume));
     }
 
     pub fn sequencer_snapshot(&self) -> (bool, usize, [[bool; STEP_COUNT]; STEP_LANES]) {
-        if let Ok(guard) = self.state.try_lock() {
-            (
-                guard.sequencer.enabled,
-                guard.sequencer.current_step,
-                guard.sequencer.steps,
-            )
-        } else {
-            (false, 0, [[false; STEP_COUNT]; STEP_LANES])
+        match self.readback.lock() {
+            Ok(rb) => (rb.seq_enabled, rb.seq_step, rb.seq_steps),
+            Err(_) => (false, 0, [[false; STEP_COUNT]; STEP_LANES]),
         }
     }
 
@@ -961,93 +1038,193 @@ impl AudioOutput {
         master_volume: f64,
         muted: bool,
     ) {
-        if let Ok(mut guard) = self.state.try_lock() {
-            for (idx, new_deck) in decks.iter().enumerate() {
-                let track_changed = guard.decks[idx]
-                    .loaded_track
-                    .as_ref()
-                    .map(|t| t.title.as_str())
-                    != new_deck.loaded_track.as_ref().map(|t| t.title.as_str());
-                let seek_changed = guard.decks[idx].seek_gen != new_deck.seek_gen;
-                let keylock_changed = guard.decks[idx].keylock != new_deck.keylock;
-                if track_changed || seek_changed {
-                    let t0 = new_deck.position_seconds.max(0.0);
-                    guard.play_times[idx] = t0;
-                    guard.slip_times[idx] = t0;
-                    let sr = guard.decoded[idx]
-                        .as_ref()
-                        .map(|a| a.sample_rate as f64)
-                        .unwrap_or(self.sample_rate as f64);
-                    guard.wsola[idx].reset(t0 * sr);
-                } else if new_deck.slip_mode
-                    && guard.decks[idx].scratch_velocity.is_some()
-                    && new_deck.scratch_velocity.is_none()
-                {
-                    // Slip Mode release: snap playback back to the silent slip playhead!
-                    let t_slip = guard.slip_times[idx].max(0.0);
-                    guard.play_times[idx] = t_slip;
-                    let sr = guard.decoded[idx]
-                        .as_ref()
-                        .map(|a| a.sample_rate as f64)
-                        .unwrap_or(self.sample_rate as f64);
-                    guard.wsola[idx].reset(t_slip * sr);
-                } else if keylock_changed {
-                    let sr = guard.decoded[idx]
-                        .as_ref()
-                        .map(|a| a.sample_rate as f64)
-                        .unwrap_or(self.sample_rate as f64);
-                    if new_deck.keylock {
-                        let start_samp = guard.play_times[idx] * sr;
-                        guard.wsola[idx].reset(start_samp);
-                    } else {
-                        guard.play_times[idx] = guard.wsola[idx].current_input_sample() / sr;
-                    }
-                }
-            }
-            guard.decks = decks;
-            guard.crossfader = crossfader;
-            guard.master_volume = master_volume;
-            guard.muted = muted;
-        }
+        self.enqueue(MixCmd::Sync {
+            decks: Box::new(decks),
+            crossfader,
+            master_volume,
+            muted,
+            out_sample_rate: self.sample_rate,
+        });
     }
 }
 
-fn drain_sampler_queue(guard: &mut LiveMixState) {
-    let Some(rx) = guard.sampler_rx.take() else {
+/// Hand a replaced value back to the UI thread; if its queue is full it is dropped here.
+fn discard(guard: &LiveMixState, trash: Trash) {
+    if let Some(tx) = &guard.trash_tx {
+        let _ = tx.try_send(trash);
+    }
+}
+
+/// Publish what the UI displays. Skipped when the UI is reading at this very moment.
+fn publish_readback(guard: &LiveMixState) {
+    if let Ok(mut rb) = guard.readback.try_lock() {
+        for (bank, mask) in rb.sampler_active.iter_mut().enumerate() {
+            *mask = guard.sampler.active_mask(bank);
+        }
+        rb.seq_enabled = guard.sequencer.enabled;
+        rb.seq_step = guard.sequencer.current_step;
+        rb.seq_steps = guard.sequencer.steps;
+    }
+}
+
+/// Apply the UI's per-frame deck and mixer state on the audio side.
+fn apply_sync(
+    guard: &mut LiveMixState,
+    mut decks: Box<[DeckState; 4]>,
+    crossfader: f64,
+    master_volume: f64,
+    muted: bool,
+    out_sample_rate: u32,
+) {
+    for (idx, new_deck) in decks.iter().enumerate() {
+        let track_changed = guard.decks[idx]
+            .loaded_track
+            .as_ref()
+            .map(|t| t.title.as_str())
+            != new_deck.loaded_track.as_ref().map(|t| t.title.as_str());
+        let seek_changed = guard.decks[idx].seek_gen != new_deck.seek_gen;
+        let keylock_changed = guard.decks[idx].keylock != new_deck.keylock;
+        if track_changed || seek_changed {
+            let t0 = new_deck.position_seconds.max(0.0);
+            guard.play_times[idx] = t0;
+            guard.slip_times[idx] = t0;
+            let sr = guard.decoded[idx]
+                .as_ref()
+                .map(|a| a.sample_rate as f64)
+                .unwrap_or(out_sample_rate as f64);
+            guard.wsola[idx].reset(t0 * sr);
+        } else if new_deck.slip_mode
+            && guard.decks[idx].scratch_velocity.is_some()
+            && new_deck.scratch_velocity.is_none()
+        {
+            // Slip Mode release: snap playback back to the silent slip playhead!
+            let t_slip = guard.slip_times[idx].max(0.0);
+            guard.play_times[idx] = t_slip;
+            let sr = guard.decoded[idx]
+                .as_ref()
+                .map(|a| a.sample_rate as f64)
+                .unwrap_or(out_sample_rate as f64);
+            guard.wsola[idx].reset(t_slip * sr);
+        } else if keylock_changed {
+            let sr = guard.decoded[idx]
+                .as_ref()
+                .map(|a| a.sample_rate as f64)
+                .unwrap_or(out_sample_rate as f64);
+            if new_deck.keylock {
+                let start_samp = guard.play_times[idx] * sr;
+                guard.wsola[idx].reset(start_samp);
+            } else {
+                guard.play_times[idx] = guard.wsola[idx].current_input_sample() / sr;
+            }
+        }
+    }
+    std::mem::swap(&mut guard.decks, &mut *decks);
+    guard.crossfader = crossfader;
+    guard.master_volume = master_volume;
+    guard.muted = muted;
+    discard(guard, Trash::Decks(decks));
+}
+
+fn drain_mix_queue(guard: &mut LiveMixState) {
+    let Some(rx) = guard.cmd_rx.take() else {
         return;
     };
     while let Ok(cmd) = rx.try_recv() {
         match cmd {
-            SamplerCmd::Trigger { bank, slot } => guard.sampler.trigger(bank, slot),
-            SamplerCmd::Stop { bank, slot } => guard.sampler.stop_slot(bank, slot),
-            SamplerCmd::StopAll => guard.sampler.stop_all(),
-            SamplerCmd::SetAudio {
+            MixCmd::Trigger { bank, slot } => guard.sampler.trigger(bank, slot),
+            MixCmd::Stop { bank, slot } => guard.sampler.stop_slot(bank, slot),
+            MixCmd::StopAll => guard.sampler.stop_all(),
+            MixCmd::SetAudio {
                 bank,
                 slot,
                 name,
                 audio,
             } => guard.sampler.set_slot_audio(bank, slot, name, audio),
-            SamplerCmd::SetConfig {
+            MixCmd::SetConfig {
                 bank,
                 slot,
                 mode,
                 volume,
             } => guard.sampler.set_slot_config(bank, slot, mode, volume),
-            SamplerCmd::SetMasterVolume(volume) => {
+            MixCmd::SetMasterVolume(volume) => {
                 guard.sampler.master_volume = volume.clamp(0.0, 1.0);
             }
-            SamplerCmd::SeqSetEnabled(en) => guard.sequencer.set_enabled(en),
-            SamplerCmd::SeqSetStep { lane, step, active } => {
+            MixCmd::SeqSetEnabled(en) => guard.sequencer.set_enabled(en),
+            MixCmd::SeqSetStep { lane, step, active } => {
                 guard.sequencer.set_step(lane, step, active);
             }
-            SamplerCmd::SeqSetGenre(genre) => guard.sequencer.set_genre(genre),
-            SamplerCmd::SeqClear => guard.sequencer.clear(),
-            SamplerCmd::SeqSetVolume(vol) => {
+            MixCmd::SeqSetGenre(genre) => guard.sequencer.set_genre(genre),
+            MixCmd::SeqClear => guard.sequencer.clear(),
+            MixCmd::SeqSetVolume(vol) => {
                 guard.sequencer.volume = vol.clamp(0.0, 1.0);
             }
+            MixCmd::Sync {
+                decks,
+                crossfader,
+                master_volume,
+                muted,
+                out_sample_rate,
+            } => apply_sync(
+                guard,
+                decks,
+                crossfader,
+                master_volume,
+                muted,
+                out_sample_rate,
+            ),
+            MixCmd::SetDeckAudio {
+                deck_idx,
+                audio,
+                wsola,
+            } => {
+                if deck_idx < 4 {
+                    match wsola {
+                        Some(mut fresh) => {
+                            std::mem::swap(&mut guard.wsola[deck_idx], &mut *fresh);
+                            discard(guard, Trash::Wsola(fresh));
+                        }
+                        None => guard.wsola[deck_idx].reset(0.0),
+                    }
+                    if let Some(old) = std::mem::replace(&mut guard.decoded[deck_idx], audio) {
+                        discard(guard, Trash::Audio(old));
+                    }
+                    if let Some(old) = guard.decoded_stems[deck_idx].take() {
+                        discard(guard, Trash::Stems(old));
+                    }
+                    guard.stem_amt[deck_idx] = 0.0;
+                    guard.play_times[deck_idx] = 0.0;
+                }
+            }
+            MixCmd::SetDeckStems { deck_idx, stems } => {
+                if deck_idx < 4 {
+                    if let Some(old) = std::mem::replace(&mut guard.decoded_stems[deck_idx], stems)
+                    {
+                        discard(guard, Trash::Stems(old));
+                    }
+                    guard.stem_amt[deck_idx] = 0.0;
+                }
+            }
+            MixCmd::SetHeadphoneMix {
+                cue_volume,
+                cue_mix,
+                split_cue,
+            } => {
+                guard.cue_volume = cue_volume;
+                guard.cue_mix = cue_mix;
+                guard.split_cue = split_cue;
+            }
+            MixCmd::SetFxUnits(mut units) => {
+                std::mem::swap(&mut guard.fx_params, &mut *units);
+                discard(guard, Trash::Fx(units));
+            }
+            MixCmd::SetCrossfaderCurve { curve, reverse } => {
+                guard.crossfader_curve = curve;
+                guard.crossfader_reverse = reverse;
+            }
+            MixCmd::SetStemCrossfaderMode(mode) => guard.stem_xf_mode = mode,
         }
     }
-    guard.sampler_rx = Some(rx);
+    guard.cmd_rx = Some(rx);
 }
 
 /// Residual stem mix (ClubCraft): `out = orig + amt * delta` with
@@ -1074,7 +1251,7 @@ fn residual_mix(
 
 /// Compute one dual-bus frame: `((master_out_l, master_out_r), (cue_l, cue_r))`.
 fn next_dual_bus_frame(guard: &mut LiveMixState, dt: f64) -> ((f32, f32), (f32, f32)) {
-    drain_sampler_queue(guard);
+    drain_mix_queue(guard);
     let (ga, gb) = AudioEngine::crossfader_gains_curved(
         guard.crossfader,
         guard.crossfader_curve,
@@ -1474,6 +1651,7 @@ fn fill_buffer_f32(
             }
         }
     }
+    publish_readback(&guard);
     drop(guard);
     if push_hp {
         push_cue_frames(cue_ring, cue_batch);
@@ -1515,6 +1693,7 @@ fn fill_buffer_i16(
             }
         }
     }
+    publish_readback(&guard);
     drop(guard);
     if push_hp {
         push_cue_frames(cue_ring, cue_batch);
@@ -1556,6 +1735,7 @@ fn fill_buffer_u16(
             }
         }
     }
+    publish_readback(&guard);
     drop(guard);
     if push_hp {
         push_cue_frames(cue_ring, cue_batch);
@@ -1936,6 +2116,137 @@ mod mix_fix_tests {
         guard
     }
 
+    /// A mix wired the way `AudioOutput::start_default` wires it, without a device.
+    fn queued_mix() -> (Sender<MixCmd>, Receiver<Trash>, LiveMixState) {
+        let (tx, rx) = mpsc::channel();
+        let (trash_tx, trash_rx) = mpsc::sync_channel(TRASH_CAPACITY);
+        let mut guard = LiveMixState::new(44100);
+        guard.cmd_rx = Some(rx);
+        guard.trash_tx = Some(trash_tx);
+        (tx, trash_rx, guard)
+    }
+
+    fn silence(frames: usize) -> Arc<DecodedAudio> {
+        Arc::new(DecodedAudio {
+            sample_rate: 44100,
+            left: vec![0.0; frames],
+            right: vec![0.0; frames],
+            duration_seconds: frames as f64 / 44100.0,
+        })
+    }
+
+    #[test]
+    fn queued_sync_applies_mixer_state_and_seeks_on_a_new_seek_gen() {
+        let (tx, trash, mut guard) = queued_mix();
+        let mut decks = Box::new(guard.decks.clone());
+        decks[0].position_seconds = 42.0;
+        decks[0].seek_gen = guard.decks[0].seek_gen.wrapping_add(1);
+        tx.send(MixCmd::Sync {
+            decks,
+            crossfader: -0.5,
+            master_volume: 0.6,
+            muted: true,
+            out_sample_rate: 48000,
+        })
+        .unwrap();
+        drain_mix_queue(&mut guard);
+        assert_eq!(guard.crossfader, -0.5);
+        assert_eq!(guard.master_volume, 0.6);
+        assert!(guard.muted);
+        assert_eq!(guard.play_times[0], 42.0);
+        assert_eq!(guard.play_times[1], 0.0, "decks without a seek stay put");
+        assert!(
+            matches!(trash.try_recv(), Ok(Trash::Decks(_))),
+            "the replaced deck state goes back to the UI thread"
+        );
+    }
+
+    #[test]
+    fn replaced_deck_audio_is_handed_back_instead_of_freed_on_the_audio_thread() {
+        let (tx, trash, mut guard) = queued_mix();
+        let first = silence(1024);
+        let second = silence(2048);
+        for audio in [&first, &second] {
+            tx.send(MixCmd::SetDeckAudio {
+                deck_idx: 1,
+                audio: Some(Arc::clone(audio)),
+                wsola: Some(Box::new(WsolaDeckState::new(audio.sample_rate))),
+            })
+            .unwrap();
+        }
+        drain_mix_queue(&mut guard);
+        assert!(Arc::ptr_eq(guard.decoded[1].as_ref().unwrap(), &second));
+        let mut returned_audio = 0;
+        while let Ok(item) = trash.try_recv() {
+            if let Trash::Audio(old) = item {
+                assert!(Arc::ptr_eq(&old, &first));
+                returned_audio += 1;
+            }
+        }
+        assert_eq!(returned_audio, 1);
+        assert_eq!(
+            Arc::strong_count(&first),
+            1,
+            "freed once the UI emptied the trash"
+        );
+    }
+
+    #[test]
+    fn a_full_trash_queue_never_blocks_the_audio_side() {
+        let (tx, _trash, mut guard) = queued_mix();
+        for _ in 0..(TRASH_CAPACITY + 50) {
+            tx.send(MixCmd::SetFxUnits(Box::new(guard.fx_params.clone())))
+                .unwrap();
+        }
+        drain_mix_queue(&mut guard);
+        assert!(guard.cmd_rx.as_ref().unwrap().try_recv().is_err());
+    }
+
+    #[test]
+    fn readback_publishes_pads_and_sequencer_without_the_mix_lock() {
+        let (tx, _trash, mut guard) = queued_mix();
+        let readback = Arc::clone(&guard.readback);
+        tx.send(MixCmd::Trigger { bank: 0, slot: 2 }).unwrap();
+        tx.send(MixCmd::SeqSetEnabled(true)).unwrap();
+        drain_mix_queue(&mut guard);
+        publish_readback(&guard);
+        let rb = *readback.lock().unwrap();
+        assert!(rb.sampler_active[0][2]);
+        assert!(rb.seq_enabled);
+
+        // While the UI is reading, the audio side skips the publish instead of waiting.
+        let held = readback.lock().unwrap();
+        tx.send(MixCmd::SeqSetEnabled(false)).unwrap();
+        drain_mix_queue(&mut guard);
+        publish_readback(&guard);
+        assert!(held.seq_enabled, "no update while the reader holds it");
+        drop(held);
+        publish_readback(&guard);
+        assert!(!readback.lock().unwrap().seq_enabled);
+    }
+
+    /// End to end on the real output device: UI call -> command queue -> audio callback ->
+    /// read-back snapshot. Silent (sampler volume 0). Run with `cargo test -- --ignored`.
+    #[test]
+    #[ignore = "opens the default audio output device"]
+    fn pad_hit_round_trips_through_the_running_output() {
+        let out = AudioOutput::start_default();
+        out.set_sampler_master_volume(0.0);
+        out.trigger_sample(0, 2);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut seen = false;
+        while Instant::now() < deadline && !seen {
+            seen = out.sampler_active_mask(0)[2];
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(
+            seen,
+            "pad never showed as active (stream active: {})",
+            out.active
+        );
+        assert_eq!(out.dropout_count(), 0);
+    }
+
     fn master_frames(guard: &mut LiveMixState, n: usize) -> Vec<f32> {
         let mut out = Vec::with_capacity(n);
         for _ in 0..n {
@@ -1996,11 +2307,11 @@ mod mix_fix_tests {
     fn sampler_command_queue_applies_on_the_audio_side() {
         let (tx, rx) = mpsc::channel();
         let mut guard = LiveMixState::new(44100);
-        guard.sampler_rx = Some(rx);
+        guard.cmd_rx = Some(rx);
         guard.master_volume = 1.0;
         guard.cue_volume = 1.0;
         guard.cue_mix = 0.0;
-        tx.send(SamplerCmd::Trigger { bank: 0, slot: 2 }).unwrap();
+        tx.send(MixCmd::Trigger { bank: 0, slot: 2 }).unwrap();
         let mut cue = 0.0_f32;
         for _ in 0..3000 {
             let (_, (cl, cr)) = next_dual_bus_frame(&mut guard, 1.0 / 44100.0);
