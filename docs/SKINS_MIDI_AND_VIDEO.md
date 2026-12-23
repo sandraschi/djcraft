@@ -54,6 +54,7 @@ Open the **MIDI (Rane 12/72)** dock tab to scan USB MIDI ports and connect contr
 - **Pioneer DDJ-FLX4 / DDJ-400**
 - **Hercules DJControl**
 - **Custom MIDI Learn**: Click any target action, move a hardware control, and DJCraft saves the binding to `%LOCALAPPDATA%\djcraft\midi_learn.json`.
+- **Mixxx controller mappings**: `Load Mixxx mapping...` runs a `.midi.xml` mapping with its script (jog wheels, shift layers, LEDs). See [CONTROLLER_MAPPINGS.md](CONTROLLER_MAPPINGS.md) for what is supported and what was checked.
 
 ---
 

@@ -1,6 +1,6 @@
 # Import Depth Plan (2026-12-23)
 
-Status (2026-12-23): phases 0-4 and the wiring of phase 6 are done. Phases 1 and 2 were checked against real libraries; phases 3 and 4 have fixture tests only. Phase 5 is done with an own reader (decision below), checked against public sample exports; its cue reading has fixture tests only. Phase 7 is not started. Closes `docs/gaps.md` item 8 when complete.
+Status (2026-12-23): phases 0-4 and the wiring of phase 6 are done. Phases 1 and 2 were checked against real libraries; phases 3 and 4 have fixture tests only. Phase 5 is done with an own reader (decision below), checked against public sample exports; its cue reading has fixture tests only. Phase 7 is done as far as it can be without hands on a controller (note in its section). Closes `docs/gaps.md` item 8 when complete.
 
 ## Goal
 
@@ -161,6 +161,20 @@ in the JavaScript file next to it and are ignored.
 - Verify: unit tests with small scripts; then the Reloop Ready mapping that ships with the
   Mixxx installed here, on the Reloop Ready that is connected. That last check needs hands on
   the controller.
+
+Done 2026-12-23 (`controller_script` module, guide in `CONTROLLER_MAPPINGS.md`). Differences
+from the plan above:
+
+- Mixxx 2.5.6 ships no Reloop Ready mapping, so the planned check was not possible. Instead
+  `djcraft-cli controller-check` ran all 142 shipped MIDI mappings without hardware: all run
+  to the end, 118 without any error, 24 report errors (listed in the guide).
+- The engine runs on its own thread with a large stack. A test showed that a script calling
+  itself without end overflows a 1 MB main-thread stack, which would end the application.
+- Also implemented: the mapping's own settings (`engine.getSetting`), `connectControl`,
+  `trigger`, `ColorMapper`, pitch bend and 14-bit bindings, and the XML LED outputs.
+- Open: no physical controller was tried; the new row in the MIDI dock was compiled but not
+  looked at; per-deck gain (`pregain`), manual loop points and effect units have no
+  counterpart; the browse knob has no highlighted row in the library list.
 
 ## Order, size and commits
 

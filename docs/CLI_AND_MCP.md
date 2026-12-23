@@ -102,6 +102,7 @@ djcraft-cli link-probe --bpm 128 --ms 600
 | `midi-connect` | `[<query>]` | Connect to a MIDI input port by 0-based index or name substring (defaults to port `0`) |
 | `midi-profile` | `<profile>` | Activate a built-in profile: `reloop-ready`, `rane-12`, `rane-72`, `ddj-flx4`, `hercules`, `denon`, `numark`, `xone-k2`, `custom` |
 | `midi-import-xml` | `<path>` | Import a local VirtualDJ or Mixxx MIDI `.xml` mapper into `midi_learn.json` |
+| `controller-check` | `<path> [--scripts <folder>]` | Load a Mixxx controller mapping (`.midi.xml`), operate every control once without the controller and report script errors and unsupported controls (see `CONTROLLER_MAPPINGS.md`) |
 | `midi-rules` | - | Print active MIDI mapping rules (CC/Note -> `MidiTargetAction`) |
 
 ```powershell
