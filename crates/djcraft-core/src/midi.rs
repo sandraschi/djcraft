@@ -783,6 +783,9 @@ pub struct MidiControllerManager {
     _conn: Option<MidiInputConnection<()>>,
     out_conn: Option<midir::MidiOutputConnection>,
     queue: Arc<Mutex<VecDeque<RawMidiEvent>>>,
+    /// Whole messages, kept while a controller script handles the port.
+    raw_queue: Arc<Mutex<VecDeque<Vec<u8>>>>,
+    raw_capture: Arc<std::sync::atomic::AtomicBool>,
     pub connected_port: Option<String>,
     pub connected_out_port: Option<String>,
     pub active_profile: ControllerProfileId,
@@ -804,6 +807,8 @@ impl MidiControllerManager {
             _conn: None,
             out_conn: None,
             queue: Arc::new(Mutex::new(VecDeque::with_capacity(64))),
+            raw_queue: Arc::new(Mutex::new(VecDeque::new())),
+            raw_capture: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             connected_port: None,
             connected_out_port: None,
             active_profile: ControllerProfileId::ReloopReady,
@@ -848,11 +853,22 @@ impl MidiControllerManager {
             .unwrap_or_else(|_| format!("MIDI Port {port_index}"));
 
         let q = Arc::clone(&self.queue);
+        let raw_q = Arc::clone(&self.raw_queue);
+        let raw_on = Arc::clone(&self.raw_capture);
         let conn = midi_in
             .connect(
                 port,
                 "djcraft-in",
                 move |_stamp, msg, _| {
+                    if raw_on.load(std::sync::atomic::Ordering::Relaxed) {
+                        if let Ok(mut guard) = raw_q.lock() {
+                            if guard.len() >= 2048 {
+                                guard.pop_front();
+                            }
+                            guard.push_back(msg.to_vec());
+                        }
+                        return;
+                    }
                     if let Some(ev) = parse_raw_midi(msg) {
                         if let Ok(mut guard) = q.lock() {
                             if guard.len() >= 128 {
@@ -945,6 +961,33 @@ impl MidiControllerManager {
                     self.last_led_state.insert(k, vel);
                 }
             }
+        }
+    }
+
+    /// While on, incoming messages are kept whole for [`Self::take_raw`] instead of going
+    /// through the mapping rules.
+    pub fn set_raw_capture(&mut self, on: bool) {
+        self.raw_capture
+            .store(on, std::sync::atomic::Ordering::Relaxed);
+        if let Ok(mut guard) = self.raw_queue.lock() {
+            guard.clear();
+        }
+        self.last_led_state.clear();
+    }
+
+    /// The messages received since the last call, oldest first.
+    pub fn take_raw(&mut self) -> Vec<Vec<u8>> {
+        match self.raw_queue.lock() {
+            Ok(mut guard) => guard.drain(..).collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    /// Sends one message to the controller. False when no output port is connected.
+    pub fn send_raw(&mut self, message: &[u8]) -> bool {
+        match self.out_conn {
+            Some(ref mut out) => out.send(message).is_ok(),
+            None => false,
         }
     }
 
