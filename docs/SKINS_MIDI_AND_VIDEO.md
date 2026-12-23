@@ -8,6 +8,8 @@ Back to [README.md](../README.md)
 
 Switch skins and backdrops live from the top-right bar (persisted in `%LOCALAPPDATA%\djcraft\ui.json`):
 
+Skins of your own are plain files: see [SKIN_FILES.md](SKIN_FILES.md). Skins with images are planned: [BITMAP_SKINS_PLAN.md](BITMAP_SKINS_PLAN.md).
+
 ### 9 Built-In Console Skins
 1. **Battle Console** (electric cyan + crimson battle dark)
 2. **Club Dark** (deep navy + amber club console)
