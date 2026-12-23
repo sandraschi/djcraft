@@ -8,6 +8,8 @@ All notable changes to DJCraft are documented in this file.
 - feat(audio): the master and headphone streams reopen by themselves after the device is unplugged, the driver resets or no device was present at start (retry every 2 s, decks keep their state)
 - feat(audio): dropout counter (`Settings -> Audio`); the audio callback waits briefly for the mix lock instead of dropping the buffer, survives a poisoned lock and a panic inside the callback, and no longer allocates per buffer
 - feat(audio): the UI no longer shares the mix lock with the audio callback while a stream runs. Deck and mixer sync, track and stem swaps, FX, headphone mix and crossfader settings go through a command queue; replaced tracks are freed on the UI thread; pad and sequencer displays read a snapshot. `live-status` reports `audio_dropouts`
+- feat(audio,app): master output device picker and buffer size (`Device default`, 64..2048 frames with latency in ms) in `Settings -> Audio`, saved in `ui.json` and settable with `djcraft-cli config-set master-device` / `audio-buffer`. A device that is not connected or refuses the buffer size falls back and says so
+- fix(app): saving GUI preferences no longer drops `ui.json` keys set through `djcraft-cli config-set` (headphone device, recording format, DVS, AI endpoint)
 - feat(app): tracks decode and analyse on a worker thread, so loading a deck (file dialog, crates, touch remote, Auto-DJ) no longer freezes the window
 - feat(app): session restore. After a crash the decks are reloaded and parked, paused, at their last positions (`session.json`, autosaved every 5 s)
 

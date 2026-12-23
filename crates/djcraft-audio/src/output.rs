@@ -370,6 +370,11 @@ pub struct AudioOutput {
     dropouts: Arc<AtomicU64>,
     last_recover_attempt: Option<Instant>,
     loss_reported: bool,
+    options: OutputOptions,
+    /// Fixed master buffer size in frames; `None` when the device chose it.
+    pub buffer_frames: Option<u32>,
+    /// Set when the master stream runs, but not on the device or buffer size asked for.
+    pub note: Option<String>,
     pub device_name: String,
     pub headphone_device_name: Option<String>,
     pub sample_rate: u32,
@@ -377,10 +382,28 @@ pub struct AudioOutput {
     pub error: Option<String>,
 }
 
+/// Which device the master bus plays on and how large its buffer is.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OutputOptions {
+    /// Device name as listed by [`AudioOutput::list_output_devices`]. `None` follows the OS
+    /// default output.
+    pub device: Option<String>,
+    /// Buffer size in frames. `None` leaves it to the device. Smaller means lower latency and
+    /// a higher risk of dropouts.
+    pub buffer_frames: Option<u32>,
+}
+
+/// Buffer sizes offered in Settings, in frames.
+pub const BUFFER_FRAME_CHOICES: [u32; 6] = [64, 128, 256, 512, 1024, 2048];
+
 struct MasterStream {
     stream: Stream,
     device_name: String,
     sample_rate: u32,
+    /// The fixed buffer size in use, `None` when the device chose it.
+    buffer_frames: Option<u32>,
+    /// Set when the stream runs, but not the way it was asked for.
+    note: Option<String>,
 }
 
 struct MasterStreamError {
@@ -389,60 +412,38 @@ struct MasterStreamError {
     message: String,
 }
 
-/// Open and start the master output stream on `preferred` (by name) or, when that device is
-/// gone or not given, on the OS default output.
-fn open_master_stream(
-    preferred: Option<&str>,
-    state: &Arc<Mutex<LiveMixState>>,
-    cue_ring: &Arc<Mutex<VecDeque<(f32, f32)>>>,
-    stream_lost: &Arc<AtomicBool>,
-    dropouts: &Arc<AtomicU64>,
-) -> Result<MasterStream, MasterStreamError> {
-    let fail = |device_name: &str, sample_rate: u32, message: String| MasterStreamError {
-        device_name: device_name.to_string(),
-        sample_rate,
-        message,
-    };
-    let host = cpal::default_host();
-    let named = preferred.and_then(|name| {
-        host.output_devices()
-            .ok()?
-            .find(|d| d.name().ok().as_deref() == Some(name))
-    });
-    let Some(device) = named.or_else(|| host.default_output_device()) else {
-        return Err(fail(
-            preferred.unwrap_or("None"),
-            44100,
-            "No audio output device found".to_string(),
-        ));
-    };
+/// What a master callback needs; cloned for every attempt to build the stream.
+struct MasterCallbackParts {
+    channels: usize,
+    sample_rate: u32,
+    state: Arc<Mutex<LiveMixState>>,
+    cue_ring: Arc<Mutex<VecDeque<(f32, f32)>>>,
+    stream_lost: Arc<AtomicBool>,
+    dropouts: Arc<AtomicU64>,
+}
 
-    let device_name = device
-        .name()
-        .unwrap_or_else(|_| "Default Audio Device".to_string());
-    let supported = device
-        .default_output_config()
-        .map_err(|err| fail(&device_name, 44100, format!("Audio config error: {err}")))?;
-
-    let sample_rate = supported.sample_rate().0;
-    let channels = supported.channels() as usize;
-    let sample_format = supported.sample_format();
-    let config: cpal::StreamConfig = supported.into();
-
-    let lost = Arc::clone(stream_lost);
+fn build_master_stream(
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    sample_format: SampleFormat,
+    parts: &MasterCallbackParts,
+) -> Result<Stream, String> {
+    let channels = parts.channels;
+    let sample_rate = parts.sample_rate;
+    let lost = Arc::clone(&parts.stream_lost);
     let err_fn = move |err| {
         eprintln!("[djcraft-audio] master stream error: {err}");
         lost.store(true, Ordering::Relaxed);
     };
 
-    let st = Arc::clone(state);
-    let ring = Arc::clone(cue_ring);
-    let drops = Arc::clone(dropouts);
+    let st = Arc::clone(&parts.state);
+    let ring = Arc::clone(&parts.cue_ring);
+    let drops = Arc::clone(&parts.dropouts);
     // Reused by every callback so the audio thread does not allocate once it is warm.
     let mut cue_batch: Vec<(f32, f32)> = Vec::with_capacity(CUE_RING_CAPACITY);
     let stream_res = match sample_format {
         SampleFormat::F32 => device.build_output_stream(
-            &config,
+            config,
             move |data: &mut [f32], _| {
                 let filled = catch_unwind(AssertUnwindSafe(|| {
                     fill_buffer_f32(
@@ -464,7 +465,7 @@ fn open_master_stream(
             None,
         ),
         SampleFormat::I16 => device.build_output_stream(
-            &config,
+            config,
             move |data: &mut [i16], _| {
                 let filled = catch_unwind(AssertUnwindSafe(|| {
                     fill_buffer_i16(
@@ -486,7 +487,7 @@ fn open_master_stream(
             None,
         ),
         SampleFormat::U16 => device.build_output_stream(
-            &config,
+            config,
             move |data: &mut [u16], _| {
                 let filled = catch_unwind(AssertUnwindSafe(|| {
                     fill_buffer_u16(
@@ -507,34 +508,110 @@ fn open_master_stream(
             err_fn,
             None,
         ),
-        other => {
-            return Err(fail(
-                &device_name,
-                sample_rate,
-                format!("Unsupported sample format: {other:?}"),
-            ));
-        }
+        other => return Err(format!("Unsupported sample format: {other:?}")),
+    };
+    let stream = stream_res.map_err(|err| format!("Failed to build audio stream: {err}"))?;
+    stream
+        .play()
+        .map_err(|err| format!("Failed to start audio stream: {err}"))?;
+    Ok(stream)
+}
+
+/// The buffer size to ask the device for: the wanted size, kept inside what it supports.
+fn clamp_buffer_frames(wanted: u32, supported: &cpal::SupportedBufferSize) -> u32 {
+    match supported {
+        cpal::SupportedBufferSize::Range { min, max } if min <= max => wanted.clamp(*min, *max),
+        _ => wanted,
+    }
+}
+
+/// Open and start the master output stream as `options` ask. A named device that is gone falls
+/// back to the OS default output, and a buffer size the device refuses falls back to its own;
+/// both are reported in `MasterStream::note` instead of leaving the booth silent.
+fn open_master_stream(
+    options: &OutputOptions,
+    state: &Arc<Mutex<LiveMixState>>,
+    cue_ring: &Arc<Mutex<VecDeque<(f32, f32)>>>,
+    stream_lost: &Arc<AtomicBool>,
+    dropouts: &Arc<AtomicU64>,
+) -> Result<MasterStream, MasterStreamError> {
+    let fail = |device_name: &str, sample_rate: u32, message: String| MasterStreamError {
+        device_name: device_name.to_string(),
+        sample_rate,
+        message,
+    };
+    let wanted_device = options.device.as_deref();
+    let host = cpal::default_host();
+    let named = wanted_device.and_then(|name| {
+        host.output_devices()
+            .ok()?
+            .find(|d| d.name().ok().as_deref() == Some(name))
+    });
+    let mut note = match (wanted_device, &named) {
+        (Some(name), None) => Some(format!(
+            "'{name}' is not connected, using the default output"
+        )),
+        _ => None,
+    };
+    let Some(device) = named.or_else(|| host.default_output_device()) else {
+        return Err(fail(
+            wanted_device.unwrap_or("None"),
+            44100,
+            "No audio output device found".to_string(),
+        ));
     };
 
-    let stream = stream_res.map_err(|err| {
-        fail(
-            &device_name,
-            sample_rate,
-            format!("Failed to build audio stream: {err}"),
-        )
-    })?;
-    stream.play().map_err(|err| {
-        fail(
-            &device_name,
-            sample_rate,
-            format!("Failed to start audio stream: {err}"),
-        )
-    })?;
+    let device_name = device
+        .name()
+        .unwrap_or_else(|_| "Default Audio Device".to_string());
+    let supported = device
+        .default_output_config()
+        .map_err(|err| fail(&device_name, 44100, format!("Audio config error: {err}")))?;
 
+    let sample_rate = supported.sample_rate().0;
+    let sample_format = supported.sample_format();
+    let fixed_frames = options
+        .buffer_frames
+        .map(|wanted| clamp_buffer_frames(wanted, supported.buffer_size()));
+    let default_config: cpal::StreamConfig = supported.into();
+    let parts = MasterCallbackParts {
+        channels: default_config.channels as usize,
+        sample_rate,
+        state: Arc::clone(state),
+        cue_ring: Arc::clone(cue_ring),
+        stream_lost: Arc::clone(stream_lost),
+        dropouts: Arc::clone(dropouts),
+    };
+
+    if let Some(frames) = fixed_frames {
+        let mut config = default_config.clone();
+        config.buffer_size = cpal::BufferSize::Fixed(frames);
+        match build_master_stream(&device, &config, sample_format, &parts) {
+            Ok(stream) => {
+                return Ok(MasterStream {
+                    stream,
+                    device_name,
+                    sample_rate,
+                    buffer_frames: Some(frames),
+                    note,
+                });
+            }
+            Err(err) => {
+                note = Some(format!(
+                    "{device_name} refused a {frames}-frame buffer ({err}), using its default"
+                ));
+            }
+        }
+    }
+
+    let stream = build_master_stream(&device, &default_config, sample_format, &parts)
+        .map_err(|message| fail(&device_name, sample_rate, message))?;
     Ok(MasterStream {
         stream,
         device_name,
         sample_rate,
+        buffer_frames: None,
+        note,
     })
 }
 
@@ -570,6 +647,11 @@ impl AudioOutput {
     /// Never panics: if no audio device is present, returns an inactive handle with `error`
     /// that [`AudioOutput::recover_if_lost`] keeps retrying, so a device plugged in later works.
     pub fn start_default() -> Self {
+        Self::start(OutputOptions::default())
+    }
+
+    /// Like [`AudioOutput::start_default`], on the device and buffer size `options` ask for.
+    pub fn start(options: OutputOptions) -> Self {
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let mut mix = LiveMixState::new(44100);
         mix.cmd_rx = Some(cmd_rx);
@@ -582,8 +664,11 @@ impl AudioOutput {
         let stream_lost = Arc::new(AtomicBool::new(false));
         let dropouts = Arc::new(AtomicU64::new(0));
 
-        let opened = open_master_stream(None, &state, &cue_ring, &stream_lost, &dropouts);
+        let opened = open_master_stream(&options, &state, &cue_ring, &stream_lost, &dropouts);
         let mut out = AudioOutput {
+            options,
+            buffer_frames: None,
+            note: None,
             _stream: None,
             headphone_stream: None,
             state,
@@ -605,7 +690,9 @@ impl AudioOutput {
             error: None,
         };
         match opened {
-            Ok(master) => out.adopt_master(master),
+            Ok(master) => {
+                out.adopt_master(master);
+            }
             Err(err) => {
                 out.device_name = err.device_name;
                 out.sample_rate = err.sample_rate;
@@ -616,12 +703,71 @@ impl AudioOutput {
         out
     }
 
-    fn adopt_master(&mut self, master: MasterStream) {
+    /// Takes the stream over and returns its note, if it does not run as asked for.
+    fn adopt_master(&mut self, master: MasterStream) -> Option<String> {
         self._stream = Some(master.stream);
         self.device_name = master.device_name;
         self.sample_rate = master.sample_rate;
+        self.buffer_frames = master.buffer_frames;
         self.active = true;
         self.error = None;
+        self.note = master.note.clone();
+        master.note
+    }
+
+    /// The device and buffer size the master bus was asked to use.
+    pub fn output_options(&self) -> &OutputOptions {
+        &self.options
+    }
+
+    /// Output latency of one buffer in milliseconds, when the buffer size is fixed.
+    pub fn buffer_latency_ms(&self) -> Option<f64> {
+        self.buffer_frames
+            .map(|frames| frames as f64 * 1000.0 / self.sample_rate.max(1) as f64)
+    }
+
+    /// Move the master bus to another device and/or buffer size. The mix state is kept, so
+    /// playing decks carry on after the short gap of the switch. If the new stream cannot be
+    /// opened, the output goes into recovery with the new options and the error is returned.
+    pub fn reopen_master(&mut self, options: OutputOptions) -> Result<String, String> {
+        // Drop the running stream first: WASAPI will not reopen a device that is still held.
+        self._stream = None;
+        self.active = false;
+        self.options = options;
+        self.stream_lost.store(false, Ordering::Relaxed);
+        self.loss_reported = false;
+        match open_master_stream(
+            &self.options,
+            &self.state,
+            &self.cue_ring,
+            &self.stream_lost,
+            &self.dropouts,
+        ) {
+            Ok(master) => {
+                let note = self.adopt_master(master);
+                Ok(note.unwrap_or_else(|| self.describe_output()))
+            }
+            Err(err) => {
+                self.error = Some(err.message.clone());
+                self.stream_lost.store(true, Ordering::Relaxed);
+                Err(err.message)
+            }
+        }
+    }
+
+    fn describe_output(&self) -> String {
+        match self.buffer_latency_ms() {
+            Some(ms) => format!(
+                "Audio output: {} ({} Hz, {} frames = {ms:.1} ms)",
+                self.device_name,
+                self.sample_rate,
+                self.buffer_frames.unwrap_or(0)
+            ),
+            None => format!(
+                "Audio output: {} ({} Hz, device buffer)",
+                self.device_name, self.sample_rate
+            ),
+        }
     }
 
     /// Buffers the master callback had to fill with silence (mix lock busy or a callback panic).
@@ -658,21 +804,23 @@ impl AudioOutput {
             self._stream = None;
             self.active = false;
             self.stream_lost.store(false, Ordering::Relaxed);
-            let preferred = self.device_name.clone();
             match open_master_stream(
-                Some(&preferred),
+                &self.options,
                 &self.state,
                 &self.cue_ring,
                 &self.stream_lost,
                 &self.dropouts,
             ) {
                 Ok(master) => {
-                    self.adopt_master(master);
+                    let note = self.adopt_master(master);
                     self.loss_reported = false;
-                    report = Some(format!(
-                        "Audio output recovered on {} ({} Hz)",
-                        self.device_name, self.sample_rate
-                    ));
+                    report = Some(match note {
+                        Some(note) => format!("Audio output recovered: {note}"),
+                        None => format!(
+                            "Audio output recovered on {} ({} Hz)",
+                            self.device_name, self.sample_rate
+                        ),
+                    });
                 }
                 Err(err) => {
                     self.stream_lost.store(true, Ordering::Relaxed);
@@ -2245,6 +2393,65 @@ mod mix_fix_tests {
             out.active
         );
         assert_eq!(out.dropout_count(), 0);
+    }
+
+    #[test]
+    fn wanted_buffer_size_is_kept_inside_what_the_device_supports() {
+        let range = cpal::SupportedBufferSize::Range {
+            min: 144,
+            max: 4096,
+        };
+        assert_eq!(clamp_buffer_frames(64, &range), 144);
+        assert_eq!(clamp_buffer_frames(512, &range), 512);
+        assert_eq!(clamp_buffer_frames(8192, &range), 4096);
+        assert_eq!(
+            clamp_buffer_frames(256, &cpal::SupportedBufferSize::Unknown),
+            256
+        );
+    }
+
+    /// Switches the real master output to a fixed buffer and back while a pad plays (silent).
+    /// Run with `cargo test -- --ignored`.
+    #[test]
+    #[ignore = "opens the default audio output device"]
+    fn master_reopens_with_a_fixed_buffer_and_keeps_the_mix() {
+        let mut out = AudioOutput::start_default();
+        assert!(out.active, "no output device: {:?}", out.error);
+        out.set_sampler_master_volume(0.0);
+        out.set_sample_slot_config(0, 2, SamplePlayMode::Loop, 1.0);
+
+        let msg = out
+            .reopen_master(OutputOptions {
+                device: None,
+                buffer_frames: Some(512),
+            })
+            .expect("reopen with a fixed buffer");
+        assert!(out.active);
+        assert!(
+            out.buffer_frames.is_some() || out.note.is_some(),
+            "either the fixed buffer is in use or the fallback is reported: {msg}"
+        );
+
+        // The mix state survived the switch: a command sent now is applied by the new stream.
+        out.trigger_sample(0, 2);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut seen = false;
+        while Instant::now() < deadline && !seen {
+            seen = out.sampler_active_mask(0)[2];
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(seen, "pad never showed as active on the reopened stream");
+
+        let missing = out.reopen_master(OutputOptions {
+            device: Some("No Such Device 9000".to_string()),
+            buffer_frames: None,
+        });
+        assert!(
+            missing.is_ok(),
+            "a missing device falls back to the default"
+        );
+        assert!(out.note.as_deref().unwrap_or("").contains("not connected"));
+        assert!(out.active);
     }
 
     fn master_frames(guard: &mut LiveMixState, n: usize) -> Vec<f32> {

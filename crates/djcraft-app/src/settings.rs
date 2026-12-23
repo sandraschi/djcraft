@@ -366,6 +366,76 @@ impl DjCraftApp {
                                  It should stay at 0 during a set.",
                             );
                             ui.add_space(4.0);
+                            let mut wanted = self.audio_out.output_options().clone();
+                            let current = wanted.clone();
+                            let sample_rate = self.audio_out.sample_rate.max(1) as f64;
+                            let buffer_label = |frames: Option<u32>| match frames {
+                                Some(n) => {
+                                    format!("{n} frames ({:.1} ms)", n as f64 * 1000.0 / sample_rate)
+                                }
+                                None => "Device default".to_string(),
+                            };
+                            ui.horizontal(|ui| {
+                                ui.label("Main Output Device:");
+                                egui::ComboBox::from_id_salt("settings_master_dev")
+                                    .selected_text(
+                                        wanted.device.as_deref().unwrap_or("System default"),
+                                    )
+                                    .width(260.0)
+                                    .show_ui(ui, |ui| {
+                                        ui.selectable_value(
+                                            &mut wanted.device,
+                                            None,
+                                            "System default",
+                                        );
+                                        for dev in self.audio_output_devices.clone() {
+                                            ui.selectable_value(
+                                                &mut wanted.device,
+                                                Some(dev.clone()),
+                                                dev,
+                                            );
+                                        }
+                                    });
+                            });
+                            ui.horizontal(|ui| {
+                                ui.label("Buffer Size:");
+                                egui::ComboBox::from_id_salt("settings_master_buffer")
+                                    .selected_text(buffer_label(wanted.buffer_frames))
+                                    .width(180.0)
+                                    .show_ui(ui, |ui| {
+                                        ui.selectable_value(
+                                            &mut wanted.buffer_frames,
+                                            None,
+                                            buffer_label(None),
+                                        );
+                                        for frames in djcraft_audio::output::BUFFER_FRAME_CHOICES {
+                                            ui.selectable_value(
+                                                &mut wanted.buffer_frames,
+                                                Some(frames),
+                                                buffer_label(Some(frames)),
+                                            );
+                                        }
+                                    })
+                                    .response
+                                    .on_hover_text(
+                                        "Smaller: less delay between a control and the sound, \
+                                         more risk of dropouts. 256 or 512 frames suit most \
+                                         laptops. Raise it if the dropout counter climbs.",
+                                    );
+                            });
+                            if wanted != current {
+                                self.prefs.master_device = wanted.device.clone();
+                                self.prefs.audio_buffer_frames = wanted.buffer_frames;
+                                prefs_changed = true;
+                                self.status_msg = match self.audio_out.reopen_master(wanted) {
+                                    Ok(msg) => msg,
+                                    Err(err) => format!("Audio output error: {err} - retrying"),
+                                };
+                            }
+                            if let Some(note) = self.audio_out.note.as_deref() {
+                                ui.label(format!("Note: {note}"));
+                            }
+                            ui.add_space(4.0);
                             ui.horizontal(|ui| {
                                 ui.label("Headphone PFL Device:");
                                 let hp_lbl = self

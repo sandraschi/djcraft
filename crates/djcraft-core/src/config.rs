@@ -51,6 +51,12 @@ pub struct AppConfig {
     pub workspace: String,
     #[serde(default)]
     pub headphone_device: Option<String>,
+    /// Master output device name; `None` follows the OS default output.
+    #[serde(default)]
+    pub master_device: Option<String>,
+    /// Master buffer size in frames; `None` leaves it to the device.
+    #[serde(default)]
+    pub audio_buffer_frames: Option<u32>,
     #[serde(default)]
     pub split_cue: bool,
     #[serde(default = "default_rec_format")]
@@ -133,6 +139,8 @@ impl Default for AppConfig {
             auto_dj_fade_sec: 8.0,
             workspace: default_workspace(),
             headphone_device: None,
+            master_device: None,
+            audio_buffer_frames: None,
             split_cue: false,
             recording_format: default_rec_format(),
             dvs_device: None,
@@ -284,6 +292,36 @@ impl AppConfig {
                     Some(v.to_string())
                 };
             }
+            "master-device" | "master_device" => {
+                let v = value.trim();
+                self.master_device = if v.is_empty()
+                    || v.eq_ignore_ascii_case("none")
+                    || v.eq_ignore_ascii_case("default")
+                {
+                    None
+                } else {
+                    Some(v.to_string())
+                };
+            }
+            "audio-buffer" | "audio_buffer_frames" => {
+                let v = value.trim();
+                self.audio_buffer_frames = if v.is_empty()
+                    || v.eq_ignore_ascii_case("none")
+                    || v.eq_ignore_ascii_case("default")
+                {
+                    None
+                } else {
+                    let frames: u32 = v.parse().map_err(|_| {
+                        format!("Invalid buffer size '{value}' (frames or 'default')")
+                    })?;
+                    if !(32..=8192).contains(&frames) {
+                        return Err(
+                            "audio-buffer must be 32..=8192 frames or 'default'".to_string()
+                        );
+                    }
+                    Some(frames)
+                };
+            }
             "split-cue" | "split_cue" => self.split_cue = parse_bool(value)?,
             "recording-format" | "recording_format" => {
                 self.recording_format = match value.trim().to_lowercase().as_str() {
@@ -341,5 +379,15 @@ mod tests {
         );
         assert!(cfg.set_key("headphone-device", "none").is_ok());
         assert!(cfg.headphone_device.is_none());
+        assert!(cfg.set_key("master-device", "Speakers (Booth)").is_ok());
+        assert_eq!(cfg.master_device.as_deref(), Some("Speakers (Booth)"));
+        assert!(cfg.set_key("master-device", "default").is_ok());
+        assert!(cfg.master_device.is_none());
+        assert!(cfg.set_key("audio-buffer", "256").is_ok());
+        assert_eq!(cfg.audio_buffer_frames, Some(256));
+        assert!(cfg.set_key("audio-buffer", "7").is_err());
+        assert!(cfg.set_key("audio-buffer", "fast").is_err());
+        assert!(cfg.set_key("audio-buffer", "default").is_ok());
+        assert!(cfg.audio_buffer_frames.is_none());
     }
 }

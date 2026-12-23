@@ -283,6 +283,15 @@ struct UiPrefs {
     auto_write_id3_cues: bool,
     #[serde(default = "default_auto_dj_fade")]
     auto_dj_fade_sec: f64,
+    /// Master output device name; `None` follows the OS default output.
+    #[serde(default)]
+    master_device: Option<String>,
+    /// Master buffer size in frames; `None` leaves it to the device.
+    #[serde(default)]
+    audio_buffer_frames: Option<u32>,
+    /// Keys this struct does not know (set through `djcraft-cli config-set`), kept on save.
+    #[serde(flatten)]
+    extra: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 fn default_true() -> bool {
@@ -346,6 +355,9 @@ impl Default for UiPrefs {
             quantize_default: false,
             auto_write_id3_cues: false,
             auto_dj_fade_sec: 8.0,
+            master_device: None,
+            audio_buffer_frames: None,
+            extra: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -643,7 +655,11 @@ impl DjCraftApp {
         let mut orch = DjOrchestrator::new();
         let app_cfg = djcraft_core::AppConfig::load();
         orch.headphone_split_cue = app_cfg.split_cue;
-        let audio_out = AudioOutput::start_default();
+        let prefs = UiPrefs::load();
+        let audio_out = AudioOutput::start(djcraft_audio::output::OutputOptions {
+            device: prefs.master_device.clone(),
+            buffer_frames: prefs.audio_buffer_frames,
+        });
         let audio_output_devices = AudioOutput::list_output_devices();
         let crate_store = CrateStore::open_default().ok();
         if let Some(ref store) = crate_store {
@@ -663,11 +679,14 @@ impl DjCraftApp {
                 audio_out.error.as_deref().unwrap_or("unavailable")
             )
         };
+        let status_msg = match &audio_out.note {
+            Some(note) => format!("DJCraft Pro Ready | {note}"),
+            None => status_msg,
+        };
         let status_msg = match crash::take_last_crash() {
             Some(log) => format!("DJCraft closed unexpectedly last time. Crash log: {log}"),
             None => status_msg,
         };
-        let prefs = UiPrefs::load();
         let locale = prefs.locale;
         let sampler_names: [[String; SAMPLER_SLOTS]; SAMPLER_BANKS] =
             std::array::from_fn(|b| audio_out.sampler_slot_names(b));
@@ -1277,6 +1296,8 @@ impl DjCraftApp {
                     "orchestrator": outcome.data,
                     "audio_active": self.audio_out.active,
                     "audio_dropouts": self.audio_out.dropout_count(),
+                    "audio_buffer_frames": self.audio_out.buffer_frames,
+                    "audio_note": self.audio_out.note,
                     "audio_device": self.audio_out.device_name,
                     "headphone_device": self.selected_headphone_device,
                     "split_cue": self.orch.headphone_split_cue,
