@@ -74,6 +74,8 @@ pub enum SkinId {
     LcarsStarfleet,
     BaroqueGold,
     SynthwaveOutrun,
+    /// A skin read from a file; which one is kept beside this in the settings.
+    Custom,
 }
 
 impl SkinId {
@@ -100,6 +102,7 @@ impl SkinId {
             Self::LcarsStarfleet => "Star Trek LCARS",
             Self::BaroqueGold => "Baroque Velvet & Gold",
             Self::SynthwaveOutrun => "Synthwave Outrun",
+            Self::Custom => "Skin file",
         }
     }
 
@@ -124,6 +127,8 @@ impl SkinId {
 
     pub fn palette(self) -> SkinPalette {
         match self {
+            // The colours come from the file; this is what shows when the file is gone.
+            Self::Custom => Self::BattleConsole.palette(),
             Self::BattleConsole => SkinPalette {
                 is_light: false,
                 canvas: Color32::from_rgb(9, 10, 14),

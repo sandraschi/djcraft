@@ -169,6 +169,11 @@ impl DjCraftApp {
 
                         ui.add_space(8.0);
                         theme::card_frame(ui, palette, |ui| {
+                            self.skin_files_ui(ui, palette);
+                        });
+
+                        ui.add_space(8.0);
+                        theme::card_frame(ui, palette, |ui| {
                             ui.heading("Card Decorations, Borders & Color Punch");
                             ui.add_space(4.0);
                             ui.horizontal_wrapped(|ui| {

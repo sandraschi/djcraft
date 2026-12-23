@@ -51,7 +51,7 @@ impl DjCraftApp {
         if !self.show_music_sources {
             return;
         }
-        let palette = self.prefs.skin.palette();
+        let palette = self.base_palette();
         let mut open = true;
         let mut clear = false;
         let mut to_setup = false;

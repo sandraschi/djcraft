@@ -16,6 +16,7 @@ mod session;
 mod set_and_rooms;
 mod settings;
 mod setup;
+mod skin_files;
 mod skins;
 mod studio_dock;
 mod theme;
@@ -259,6 +260,9 @@ impl LowerDockTab {
 struct UiPrefs {
     #[serde(default)]
     skin: SkinId,
+    /// With `SkinId::Custom`: the skin file, without `.json`.
+    #[serde(default)]
+    skin_file: Option<String>,
     #[serde(default = "default_last_dark")]
     last_dark_skin: SkinId,
     #[serde(default)]
@@ -366,6 +370,7 @@ impl Default for UiPrefs {
     fn default() -> Self {
         Self {
             skin: SkinId::BattleConsole,
+            skin_file: None,
             last_dark_skin: SkinId::BattleConsole,
             backdrop: BackdropStyle::SparkleClub,
             backdrop_intensity: default_backdrop_intensity(),
@@ -571,6 +576,8 @@ struct DjCraftApp {
     palette_query: String,
     show_shortcuts_dialog: bool,
     show_music_sources: bool,
+    file_skins: Vec<skin_files::SkinFile>,
+    file_skin_problems: Vec<String>,
     music_sources_plex: Option<music_sources::PlexSummary>,
     show_help_center: bool,
     help_tab: HelpTab,
@@ -890,6 +897,8 @@ impl DjCraftApp {
             palette_query: String::new(),
             show_shortcuts_dialog: false,
             show_music_sources: false,
+            file_skins: Vec::new(),
+            file_skin_problems: Vec::new(),
             music_sources_plex: None,
             show_help_center: false,
             help_tab: HelpTab::GetStarted,
@@ -932,6 +941,7 @@ impl DjCraftApp {
     fn reset_layout(&mut self) {
         self.prefs = UiPrefs {
             skin: self.prefs.skin,
+            skin_file: self.prefs.skin_file.clone(),
             last_dark_skin: self.prefs.last_dark_skin,
             ..UiPrefs::default()
         };
@@ -3218,7 +3228,7 @@ impl eframe::App for DjCraftApp {
         self.tick_room2_autoplay();
         self.tick_lighting_assistant();
         let ctx = ui.ctx().clone();
-        let palette = self.prefs.skin.palette().with_decor(CardDecorConfig {
+        let palette = self.base_palette().with_decor(CardDecorConfig {
             style: self.prefs.card_decor,
             border_width: self.prefs.card_border_width,
             card_opacity: self.prefs.card_opacity,
@@ -4206,7 +4216,7 @@ impl eframe::App for DjCraftApp {
                         self.set_skin(next);
                     }
                     egui::ComboBox::from_id_salt("topbar_skin_selector")
-                        .selected_text(self.prefs.skin.label())
+                        .selected_text(self.skin_label())
                         .show_ui(ui, |ui| {
                             for sk in SkinId::ALL {
                                 if ui
@@ -4215,6 +4225,17 @@ impl eframe::App for DjCraftApp {
                                 {
                                     self.set_skin(sk);
                                 }
+                            }
+                            let mut pick = None;
+                            for skin in &self.file_skins {
+                                let chosen = self.prefs.skin == SkinId::Custom
+                                    && self.prefs.skin_file.as_deref() == Some(skin.id.as_str());
+                                if ui.selectable_label(chosen, skin.name.as_str()).clicked() {
+                                    pick = Some(skin.id.clone());
+                                }
+                            }
+                            if let Some(id) = pick {
+                                self.set_file_skin(&id);
                             }
                         });
                     egui::ComboBox::from_id_salt("topbar_backdrop_selector")
@@ -4879,6 +4900,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let mut app = DjCraftApp::new();
+    app.reload_skin_files();
     if let Some(sk) = args.skin.as_deref() {
         app.prefs.skin = match sk.to_lowercase().as_str() {
             "club" | "pioneer" => SkinId::ClubDark,
@@ -4893,6 +4915,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         app.prefs.card_decor = app.prefs.skin.recommended_decor();
         app.prefs.backdrop = app.prefs.skin.recommended_backdrop();
+        // Any other name can be a skin file.
+        let _ = app.apply_file_skin(sk);
     }
     if args.four_deck {
         app.prefs.four_deck_layout = true;
