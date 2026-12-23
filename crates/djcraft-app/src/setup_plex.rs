@@ -195,8 +195,24 @@ impl DjCraftApp {
                     });
                     egui::CollapsingHeader::new("The music is on another computer")
                         .id_salt("setup_plex_mapping")
-                        .default_open(!settings.path_from.is_empty())
+                        .default_open(!settings.path_from.is_empty() || settings.from_server)
                         .show(ui, |ui| {
+                            ui.checkbox(
+                                &mut settings.from_server,
+                                "Play from the server (no shared folder needed)",
+                            );
+                            small(
+                                ui,
+                                palette,
+                                &format!(
+                                    "Each track is fetched from the server when it is loaded or \
+                                     analysed and kept in a cache of up to {} GB on this \
+                                     computer. The first load of a track takes a moment and \
+                                     needs the server; after that it plays from the cache.",
+                                    settings.cache_limit_gb()
+                                ),
+                            );
+                            ui.add_space(4.0);
                             small(
                                 ui,
                                 palette,

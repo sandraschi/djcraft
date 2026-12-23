@@ -59,7 +59,10 @@ pub(crate) struct PendingLoad {
 }
 
 fn prepare_file(path: &Path) -> Result<PreparedTrack, String> {
-    let decoded = decode_audio_file(path).map_err(|err| format!("Audio decode failed: {err}"))?;
+    // A server track is fetched into the cache first; this runs on the load thread.
+    let local =
+        djcraft_core::local_audio_path(&path.to_string_lossy()).map_err(|e| e.to_string())?;
+    let decoded = decode_audio_file(&local).map_err(|err| format!("Audio decode failed: {err}"))?;
     let analysis = analyze_track_full(&decoded);
     Ok(PreparedTrack {
         waveform: WaveformSummary::from_decoded(&decoded),
@@ -71,8 +74,9 @@ fn prepare_file(path: &Path) -> Result<PreparedTrack, String> {
 }
 
 fn prepare_crate_track(track: &CrateTrack) -> Result<PreparedTrack, String> {
-    let decoded = decode_audio_file(Path::new(&track.path))
-        .map_err(|err| format!("Cannot decode {}: {err}", track.path))?;
+    let local = djcraft_core::local_audio_path(&track.path).map_err(|e| e.to_string())?;
+    let decoded =
+        decode_audio_file(&local).map_err(|err| format!("Cannot decode {}: {err}", track.path))?;
     let (bpm, first_beat_sec) = if track.bpm > 0.0 {
         (track.bpm, track.beatgrid_offset_sec)
     } else {

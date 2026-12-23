@@ -101,7 +101,7 @@ impl DjCraftApp {
         let mut restored = 0;
         for snap in decks {
             let path = PathBuf::from(&snap.path);
-            if !path.is_file() {
+            if !path.is_file() && !djcraft_core::is_plex_track(&path.to_string_lossy()) {
                 continue;
             }
             self.load_audio_file_in_background(

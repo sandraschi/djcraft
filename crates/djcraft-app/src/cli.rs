@@ -91,6 +91,9 @@ enum Commands {
         #[arg(long)]
         db: Option<String>,
     },
+    /// List every music source DJCraft knows of, with its status: works, planned, or needs a
+    /// partner agreement (the commercial streaming services)
+    MusicSources,
     /// Check the connection to a Plex Media Server and list its music libraries. The token is
     /// read from the PLEX_TOKEN environment variable or the saved Plex settings, never from
     /// the command line
@@ -118,6 +121,10 @@ enum Commands {
         /// What stands in its place on this computer, e.g. Z:\Music
         #[arg(long)]
         path_to: Option<String>,
+        /// Import the tracks as server tracks: they are fetched from the server into a cache
+        /// when loaded or analysed. For music whose files this computer cannot reach
+        #[arg(long)]
+        from_server: bool,
         /// Report what would be imported without writing anything
         #[arg(long)]
         dry_run: bool,
@@ -519,6 +526,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             dry_run,
             db,
         } => run_library_import(&format, &path, dry_run, db.as_deref())?,
+        Commands::MusicSources => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "surveyed": djcraft_core::MUSIC_SOURCES_SURVEYED,
+                    "sources": djcraft_core::music_sources(),
+                }))?
+            );
+        }
         Commands::PlexCheck { url } => {
             let mut settings = djcraft_core::PlexSettings::load();
             if let Some(url) = url {
@@ -539,6 +555,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             url,
             libraries,
             all,
+            from_server,
             path_from,
             path_to,
             dry_run,
@@ -554,6 +571,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             if let Some(path_to) = path_to {
                 settings.path_to = path_to;
+            }
+            if from_server {
+                settings.from_server = true;
             }
             if all {
                 settings.libraries.clear();

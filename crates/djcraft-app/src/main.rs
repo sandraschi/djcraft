@@ -10,6 +10,7 @@ mod docks;
 mod fx_rack;
 mod home;
 mod lighting_dock;
+mod music_sources;
 mod performance_strips;
 mod session;
 mod set_and_rooms;
@@ -87,6 +88,9 @@ struct Args {
     /// With --setup: the step to open (sound, controller, music, ready).
     #[arg(long)]
     setup_step: Option<String>,
+    /// Open the Music Sources window at start.
+    #[arg(long)]
+    music_sources: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -566,6 +570,8 @@ struct DjCraftApp {
     show_command_palette: bool,
     palette_query: String,
     show_shortcuts_dialog: bool,
+    show_music_sources: bool,
+    music_sources_plex: Option<music_sources::PlexSummary>,
     show_help_center: bool,
     help_tab: HelpTab,
     show_licenses_dialog: bool,
@@ -883,6 +889,8 @@ impl DjCraftApp {
             show_command_palette: false,
             palette_query: String::new(),
             show_shortcuts_dialog: false,
+            show_music_sources: false,
+            music_sources_plex: None,
             show_help_center: false,
             help_tab: HelpTab::GetStarted,
             show_licenses_dialog: false,
@@ -3684,6 +3692,10 @@ impl eframe::App for DjCraftApp {
                         ui.close();
                     }
                     ui.separator();
+                    if ui.button("Music Sources...").clicked() {
+                        self.open_music_sources();
+                        ui.close();
+                    }
                     if ui.button("Import Rekordbox XML...").clicked() {
                         if let Some(xml_path) = rfd::FileDialog::new()
                             .add_filter("Rekordbox XML", &["xml"])
@@ -4234,6 +4246,7 @@ impl eframe::App for DjCraftApp {
 
         // 2. HELP MODALS & CHAT DRAWER
         self.render_modals(&ctx);
+        self.music_sources_window(&ctx);
         self.render_chat_drawer(ui, &palette);
 
         // 3. OPTIONAL QUICK TOOLBAR (hidden by default; toggle via View -> Show Quick Toolbar)
@@ -4908,6 +4921,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.setup {
         app.open_setup();
         app.setup.step = setup::SetupStep::from_arg(args.setup_step.as_deref());
+    }
+    if args.music_sources {
+        app.open_music_sources();
     }
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
