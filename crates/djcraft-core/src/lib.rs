@@ -6,6 +6,7 @@
 
 pub mod command;
 pub mod config;
+pub mod controller_script;
 pub mod crates_db;
 pub mod dj_apps;
 pub mod fleet_ai;
