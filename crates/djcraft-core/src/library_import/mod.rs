@@ -9,6 +9,8 @@
 //! analysed or the user set, and imported cues are written only for tracks that have none, so
 //! running the same import twice changes nothing.
 
+pub mod mixxx;
+
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -103,6 +105,21 @@ impl ImportOutcome {
             self.cues,
             self.missing_files
         )
+    }
+}
+
+/// Formats [`read_library`] understands.
+pub const LIBRARY_FORMATS: [&str; 1] = ["mixxx"];
+
+/// Reads another application's library. `path` is the database file (or, for `engine`, the
+/// `Engine Library` folder).
+pub fn read_library(format: &str, path: &Path) -> Result<ImportedLibrary, DjError> {
+    match format {
+        "mixxx" => mixxx::read_mixxx_library(path),
+        other => Err(DjError::Deck(format!(
+            "Unknown library format '{other}'. Expected one of: {}",
+            LIBRARY_FORMATS.join(", ")
+        ))),
     }
 }
 

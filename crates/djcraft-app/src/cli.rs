@@ -77,6 +77,20 @@ enum Commands {
         #[arg(long)]
         crate_id: Option<i64>,
     },
+    /// Import a whole library from another DJ application (tracks, tempo, key, cues, playlists)
+    LibraryImport {
+        /// mixxx, vdj-db, serato-db or engine
+        #[arg(long)]
+        format: String,
+        /// The other application's database file (for engine: the Engine Library folder)
+        path: String,
+        /// Report what would be imported without writing anything
+        #[arg(long)]
+        dry_run: bool,
+        /// Import into this DJCraft library file instead of the default one
+        #[arg(long)]
+        db: Option<String>,
+    },
     /// Import a Native Instruments Traktor Pro 4 collection.nml library (tracks, playlists, BPM, Camelot, CUE_V2)
     CrateImportTraktor { path: String },
     /// Export a crate (or full library when crate_id is omitted) to Traktor Pro 4 collection.nml
@@ -287,7 +301,59 @@ enum Commands {
     },
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// Kept out of `main`: its locals would add to a stack frame that is already large in debug
+/// builds.
+#[inline(never)]
+fn run_library_import(
+    format: &str,
+    path: &str,
+    dry_run: bool,
+    db: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let store = match db {
+        Some(db) => CrateStore::open(Path::new(db))?,
+        None => CrateStore::open_default()?,
+    };
+    let started = std::time::Instant::now();
+    let library = djcraft_core::read_library(format, Path::new(path))?;
+    let read_ms = started.elapsed().as_millis();
+    let outcome = store.apply_import(&library, djcraft_core::ImportOptions { dry_run })?;
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&serde_json::json!({
+            "summary": outcome.summary(),
+            "outcome": outcome,
+            "read_ms": read_ms,
+            "total_ms": started.elapsed().as_millis(),
+        }))?
+    );
+    Ok(())
+}
+
+/// The command match below has a very large stack frame in debug builds, and SQLite needs room
+/// on top of it, so the work runs on a thread with a roomy stack instead of the main thread.
+fn main() -> std::process::ExitCode {
+    let worker = std::thread::Builder::new()
+        .stack_size(32 * 1024 * 1024)
+        .spawn(|| run().map_err(|e| e.to_string()));
+    match worker.map(|handle| handle.join()) {
+        Ok(Ok(Ok(()))) => std::process::ExitCode::SUCCESS,
+        Ok(Ok(Err(message))) => {
+            eprintln!("Error: {message}");
+            std::process::ExitCode::FAILURE
+        }
+        Ok(Err(_)) => {
+            eprintln!("Error: djcraft-cli stopped unexpectedly");
+            std::process::ExitCode::FAILURE
+        }
+        Err(e) => {
+            eprintln!("Error: cannot start worker thread: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
     let mut orch = DjOrchestrator::new();
 
@@ -395,6 +461,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }))?
             );
         }
+        Commands::LibraryImport {
+            format,
+            path,
+            dry_run,
+            db,
+        } => run_library_import(&format, &path, dry_run, db.as_deref())?,
         Commands::CrateImportRekordbox { path } => {
             let store = CrateStore::open_default()?;
             let summary = djcraft_core::import_rekordbox_xml_file(&store, Path::new(&path))?;

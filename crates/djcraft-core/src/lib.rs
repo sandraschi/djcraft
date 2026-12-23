@@ -52,7 +52,8 @@ pub use ipc::{
     IpcRequest, IpcResponse,
 };
 pub use library_import::{
-    ImportOptions, ImportOutcome, ImportedCue, ImportedLibrary, ImportedPlaylist, ImportedTrack,
+    read_library, ImportOptions, ImportOutcome, ImportedCue, ImportedLibrary, ImportedPlaylist,
+    ImportedTrack, LIBRARY_FORMATS,
 };
 pub use lighting::{
     encode_artnet_dmx, encode_sacn_e131, FixtureKind, LightingEngine, LightingProtocol,
