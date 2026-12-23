@@ -2,17 +2,20 @@
 #![forbid(unsafe_code)]
 
 mod battle_mixer;
+mod crash;
 mod crate_view;
 mod docks;
 mod fx_rack;
 mod lighting_dock;
 mod performance_strips;
+mod session;
 mod set_and_rooms;
 mod settings;
 mod skins;
 mod studio_dock;
 mod theme;
 mod touch_remote;
+mod track_load;
 mod video;
 mod widgets;
 
@@ -23,14 +26,12 @@ use clap::Parser;
 use crate_view::{
     render_crate_two_pane_browser, render_gig_prep_workspace, CrateAction, CrateUiState,
 };
-use djcraft_audio::dsp::{
-    decode_audio_file, detect_beatgrid, load_sidecar_stems, DecodedAudio, WaveformSummary,
-};
+use djcraft_audio::dsp::{load_sidecar_stems, DecodedAudio, WaveformSummary};
 use djcraft_audio::output::AudioOutput;
 use djcraft_audio::{
     fx_packs_dir, list_input_devices, load_user_fx_presets_from_dir, AudioEngine, DeckId,
     DrumGenre, DvsCarrier, DvsInputStream, DvsTelemetry, FxPackPreset, RecordingFormat,
-    SamplePlayMode, SampleSlice, TrackMeta, SAMPLER_BANKS, SAMPLER_SLOTS,
+    SamplePlayMode, SampleSlice, SAMPLER_BANKS, SAMPLER_SLOTS,
 };
 use djcraft_core::i18n::AppLocale;
 use djcraft_core::i18n_craft::tl_for;
@@ -44,8 +45,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use skins::{paint_backdrop, BackdropStyle, CardDecorConfig, CardDecorStyle, SkinId, SkinPalette};
 use video::{
-    apply_deck_video_fx, composite_video_frame, find_companion_video, rgb_to_color_image,
-    DeckVideoFx, VideoDeckPlayer, VideoTransitionFx,
+    apply_deck_video_fx, composite_video_frame, rgb_to_color_image, DeckVideoFx, VideoDeckPlayer,
+    VideoTransitionFx,
 };
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -502,6 +503,9 @@ struct DjCraftApp {
     settings_tab: settings::SettingsTab,
     show_chat_drawer: bool,
     auto_dj_enabled: bool,
+    pending_loads: Vec<track_load::PendingLoad>,
+    session_saved_at: std::time::Instant,
+    session_last_saved: session::SessionSnapshot,
     auto_dj_fading: bool,
     auto_dj_target_xf: f64,
     show_command_palette: bool,
@@ -659,6 +663,10 @@ impl DjCraftApp {
                 audio_out.error.as_deref().unwrap_or("unavailable")
             )
         };
+        let status_msg = match crash::take_last_crash() {
+            Some(log) => format!("DJCraft closed unexpectedly last time. Crash log: {log}"),
+            None => status_msg,
+        };
         let prefs = UiPrefs::load();
         let locale = prefs.locale;
         let sampler_names: [[String; SAMPLER_SLOTS]; SAMPLER_BANKS] =
@@ -794,6 +802,9 @@ impl DjCraftApp {
             settings_tab: settings::SettingsTab::Appearance,
             show_chat_drawer: false,
             auto_dj_enabled: false,
+            pending_loads: Vec::new(),
+            session_saved_at: std::time::Instant::now(),
+            session_last_saved: session::SessionSnapshot::default(),
             auto_dj_fading: false,
             auto_dj_target_xf: 1.0,
             show_command_palette: false,
@@ -1603,71 +1614,6 @@ impl DjCraftApp {
         }
     }
 
-    fn load_audio_file_to_deck(
-        &mut self,
-        deck: DeckId,
-        path: &std::path::Path,
-    ) -> Result<String, String> {
-        let decoded =
-            decode_audio_file(path).map_err(|err| format!("Audio decode failed: {err}"))?;
-        let analysis = djcraft_audio::analyze_track_full(&decoded);
-        let grid = analysis.beatgrid;
-        let title = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("Audio Track")
-            .to_string();
-        let meta = TrackMeta {
-            title: title.clone(),
-            artist: "Local Audio".to_string(),
-            bpm: grid.bpm,
-            musical_key: analysis.key.camelot.clone(),
-            duration_seconds: decoded.duration_seconds,
-        };
-        let deck_idx = deck_index(deck);
-        self.deck_waveforms[deck_idx] = Some(WaveformSummary::from_decoded(&decoded));
-        self.deck_phrases[deck_idx] = analysis.phrases;
-        let arc_audio = Arc::new(decoded);
-        self.deck_decoded[deck_idx] = Some(Arc::clone(&arc_audio));
-        self.audio_out.set_deck_audio(deck_idx, Some(arc_audio));
-        let stems_tag = self.attach_stems_for_load(deck_idx, path);
-        self.dispatch_and_report(Command::LoadTrack { deck, track: meta });
-        let st = self.orch.deck_mut(deck);
-        st.beatgrid_offset_sec = grid.first_beat_sec;
-        let path_str = path.to_string_lossy().to_string();
-        st.audio_path = Some(path_str.clone());
-        self.restore_hot_cues_for_deck(deck, &path_str);
-        if let Some(vid_path) = find_companion_video(path) {
-            let _ = match deck {
-                DeckId::DeckA => self.video_deck_a.load_file(&vid_path),
-                DeckId::DeckB => self.video_deck_b.load_file(&vid_path),
-                _ => Ok(()),
-            };
-        }
-        Ok(format!(
-            "Loaded '{}' to {} ({:.1} BPM, {}, {} phrases){}",
-            title,
-            deck.label(),
-            grid.bpm,
-            analysis.key.camelot,
-            self.deck_phrases[deck_idx].len(),
-            stems_tag
-        ))
-    }
-
-    fn load_audio_file_dialog(&mut self, deck: DeckId) {
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter("Audio Files", &["mp3", "wav", "flac", "ogg", "m4a", "aac"])
-            .pick_file()
-        else {
-            return;
-        };
-        match self.load_audio_file_to_deck(deck, &path) {
-            Ok(msg) => self.status_msg = msg,
-            Err(err) => self.status_msg = err,
-        }
-    }
-
     fn load_video_file_dialog(&mut self, deck: DeckId) {
         let Some(path) = rfd::FileDialog::new()
             .add_filter("Video Files", &["mp4", "mkv", "mov", "webm"])
@@ -1727,85 +1673,6 @@ impl DjCraftApp {
             self.crate_results = tracks;
         }
         self.crate_dirty = false;
-    }
-
-    fn load_crate_track_to_deck(&mut self, deck: DeckId, track: &CrateTrack) {
-        let idx = deck_index(deck);
-        if let Some(ref store) = self.crate_store {
-            let _ = store.log_set_play(
-                &self.set_session_id,
-                deck.label(),
-                &track.path,
-                &track.title,
-                &track.artist,
-                track.bpm,
-                &track.musical_key,
-                self.set_started_at.elapsed().as_secs_f64(),
-            );
-        }
-        if track.path.starts_with("demo://") {
-            self.deck_waveforms[idx] = None;
-            self.audio_out.set_deck_audio(idx, None);
-            let meta = TrackMeta {
-                title: track.title.clone(),
-                artist: track.artist.clone(),
-                bpm: if track.bpm > 0.0 { track.bpm } else { 126.0 },
-                musical_key: if track.musical_key.is_empty() {
-                    "8A".to_string()
-                } else {
-                    track.musical_key.clone()
-                },
-                duration_seconds: if track.duration_seconds > 0.0 {
-                    track.duration_seconds
-                } else {
-                    360.0
-                },
-            };
-            self.dispatch_and_report(Command::LoadTrack { deck, track: meta });
-            self.orch.deck_mut(deck).audio_path = Some(track.path.clone());
-            self.restore_hot_cues_for_deck(deck, &track.path);
-            return;
-        }
-        let path = std::path::Path::new(&track.path);
-        match decode_audio_file(path) {
-            Ok(decoded) => {
-                let (bpm, offset) = if track.bpm > 0.0 {
-                    (track.bpm, track.beatgrid_offset_sec)
-                } else {
-                    let g = detect_beatgrid(&decoded);
-                    (g.bpm, g.first_beat_sec)
-                };
-                self.deck_waveforms[idx] = Some(WaveformSummary::from_decoded(&decoded));
-                let arc_audio = Arc::new(decoded.clone());
-                self.deck_decoded[idx] = Some(Arc::clone(&arc_audio));
-                self.audio_out.set_deck_audio(idx, Some(arc_audio));
-                let _ = self.attach_stems_for_load(idx, path);
-                let meta = TrackMeta {
-                    title: track.title.clone(),
-                    artist: track.artist.clone(),
-                    bpm,
-                    musical_key: if track.musical_key.is_empty() {
-                        "8A".to_string()
-                    } else {
-                        track.musical_key.clone()
-                    },
-                    duration_seconds: decoded.duration_seconds,
-                };
-                self.dispatch_and_report(Command::LoadTrack { deck, track: meta });
-                let st = self.orch.deck_mut(deck);
-                st.beatgrid_offset_sec = offset;
-                st.audio_path = Some(track.path.clone());
-                self.restore_hot_cues_for_deck(deck, &track.path);
-                if let Some(vid) = find_companion_video(path) {
-                    let _ = match deck {
-                        DeckId::DeckA => self.video_deck_a.load_file(&vid),
-                        DeckId::DeckB => self.video_deck_b.load_file(&vid),
-                        _ => Ok(()),
-                    };
-                }
-            }
-            Err(err) => self.status_msg = format!("Cannot decode {}: {err}", track.path),
-        }
     }
 
     fn handle_crate_actions(&mut self, actions: Vec<CrateAction>) {
@@ -3249,7 +3116,16 @@ fn switch_on_hover(ctx: &egui::Context, titles: &[egui::Response]) {
 }
 
 impl eframe::App for DjCraftApp {
+    fn on_exit(&mut self) {
+        self.mark_session_clean();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if let Some(msg) = self.audio_out.recover_if_lost() {
+            self.status_msg = msg;
+        }
+        self.poll_pending_loads(ui.ctx());
+        self.tick_session_autosave();
         self.poll_live_ipc();
         self.tick_set_automation();
         self.tick_room2_autoplay();
@@ -3569,27 +3445,31 @@ impl eframe::App for DjCraftApp {
                     .map(|t| t.duration_seconds - self.orch.deck_b.position_seconds);
                 if self.orch.deck_a.is_playing
                     && !self.orch.deck_b.is_playing
+                    && !self.load_pending(DeckId::DeckB)
                     && a_rem.map(|r| r <= fade_sec + 2.0).unwrap_or(false)
                 {
                     let idx = self.crate_cursor_b % self.crate_results.len();
                     self.crate_cursor_b = idx + 1;
                     let tr = self.crate_results[idx].clone();
-                    self.load_crate_track_to_deck(DeckId::DeckB, &tr);
-                    self.orch.deck_b.is_playing = true;
-                    self.auto_dj_target_xf = 1.0;
-                    self.auto_dj_fading = true;
+                    self.load_crate_track_then(
+                        DeckId::DeckB,
+                        &tr,
+                        track_load::AfterLoad::AutoDjMixIn { target_xf: 1.0 },
+                    );
                     self.status_msg = format!("Auto-DJ: mixing in '{}' on Deck B", tr.title);
                 } else if self.orch.deck_b.is_playing
                     && !self.orch.deck_a.is_playing
+                    && !self.load_pending(DeckId::DeckA)
                     && b_rem.map(|r| r <= fade_sec + 2.0).unwrap_or(false)
                 {
                     let idx = self.crate_cursor_a % self.crate_results.len();
                     self.crate_cursor_a = idx + 1;
                     let tr = self.crate_results[idx].clone();
-                    self.load_crate_track_to_deck(DeckId::DeckA, &tr);
-                    self.orch.deck_a.is_playing = true;
-                    self.auto_dj_target_xf = -1.0;
-                    self.auto_dj_fading = true;
+                    self.load_crate_track_then(
+                        DeckId::DeckA,
+                        &tr,
+                        track_load::AfterLoad::AutoDjMixIn { target_xf: -1.0 },
+                    );
                     self.status_msg = format!("Auto-DJ: mixing in '{}' on Deck A", tr.title);
                 }
             }
@@ -4874,6 +4754,7 @@ fn write_color_image_ppm(path: &std::path::Path, img: &egui::ColorImage) -> std:
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    crash::install();
     let args = Args::parse();
     if args.smoke {
         return run_headless_smoke();
@@ -4908,6 +4789,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         app.workspace_mode = WorkspaceMode::Settings;
     }
     app.screenshot_out = args.screenshot;
+    if app.screenshot_out.is_none() {
+        app.restore_crashed_session();
+    }
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1400.0, 900.0])

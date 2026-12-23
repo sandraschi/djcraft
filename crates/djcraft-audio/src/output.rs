@@ -9,10 +9,12 @@
 //!    buffer with Pre-Fader Listen (PFL) + Cue/PGM blend + Cue Volume.
 
 use std::collections::VecDeque;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
+use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, Stream};
@@ -26,6 +28,10 @@ use crate::studio::{DrumGenre, StepSequencer, STEP_COUNT, STEP_LANES};
 use crate::{AudioEngine, DeckId, DeckState};
 
 const CUE_RING_CAPACITY: usize = 8192;
+/// How often a lost output stream is reopened.
+const RECOVER_RETRY: Duration = Duration::from_secs(2);
+/// Spins the audio callback waits for the mix lock before it gives a buffer up as a dropout.
+const MIX_LOCK_SPINS: u32 = 4000;
 /// Stem fade per output sample (about 23 ms at 44.1 kHz), as in ClubCraft's deck.
 const STEM_RAMP: f32 = 1.0 / 1024.0;
 /// Stems fade out this many stem frames before a region that is not separated yet.
@@ -273,6 +279,12 @@ pub struct AudioOutput {
     cue_ring: Arc<Mutex<VecDeque<(f32, f32)>>>,
     sampler_tx: Sender<SamplerCmd>,
     active_recording: Option<ActiveRecording>,
+    /// Set by the master stream's error callback; cleared by `recover_if_lost`.
+    stream_lost: Arc<AtomicBool>,
+    headphone_lost: Arc<AtomicBool>,
+    dropouts: Arc<AtomicU64>,
+    last_recover_attempt: Option<Instant>,
+    loss_reported: bool,
     pub device_name: String,
     pub headphone_device_name: Option<String>,
     pub sample_rate: u32,
@@ -280,27 +292,183 @@ pub struct AudioOutput {
     pub error: Option<String>,
 }
 
-fn offline_output(
-    state: Arc<Mutex<LiveMixState>>,
-    cue_ring: Arc<Mutex<VecDeque<(f32, f32)>>>,
-    sampler_tx: Sender<SamplerCmd>,
+struct MasterStream {
+    stream: Stream,
     device_name: String,
     sample_rate: u32,
-    error: Option<String>,
-) -> AudioOutput {
-    AudioOutput {
-        _stream: None,
-        headphone_stream: None,
-        state,
-        cue_ring,
-        sampler_tx,
-        active_recording: None,
-        device_name,
-        headphone_device_name: None,
+}
+
+struct MasterStreamError {
+    device_name: String,
+    sample_rate: u32,
+    message: String,
+}
+
+/// Open and start the master output stream on `preferred` (by name) or, when that device is
+/// gone or not given, on the OS default output.
+fn open_master_stream(
+    preferred: Option<&str>,
+    state: &Arc<Mutex<LiveMixState>>,
+    cue_ring: &Arc<Mutex<VecDeque<(f32, f32)>>>,
+    stream_lost: &Arc<AtomicBool>,
+    dropouts: &Arc<AtomicU64>,
+) -> Result<MasterStream, MasterStreamError> {
+    let fail = |device_name: &str, sample_rate: u32, message: String| MasterStreamError {
+        device_name: device_name.to_string(),
         sample_rate,
-        active: false,
-        error,
+        message,
+    };
+    let host = cpal::default_host();
+    let named = preferred.and_then(|name| {
+        host.output_devices()
+            .ok()?
+            .find(|d| d.name().ok().as_deref() == Some(name))
+    });
+    let Some(device) = named.or_else(|| host.default_output_device()) else {
+        return Err(fail(
+            preferred.unwrap_or("None"),
+            44100,
+            "No audio output device found".to_string(),
+        ));
+    };
+
+    let device_name = device
+        .name()
+        .unwrap_or_else(|_| "Default Audio Device".to_string());
+    let supported = device
+        .default_output_config()
+        .map_err(|err| fail(&device_name, 44100, format!("Audio config error: {err}")))?;
+
+    let sample_rate = supported.sample_rate().0;
+    let channels = supported.channels() as usize;
+    let sample_format = supported.sample_format();
+    let config: cpal::StreamConfig = supported.into();
+
+    let lost = Arc::clone(stream_lost);
+    let err_fn = move |err| {
+        eprintln!("[djcraft-audio] master stream error: {err}");
+        lost.store(true, Ordering::Relaxed);
+    };
+
+    let st = Arc::clone(state);
+    let ring = Arc::clone(cue_ring);
+    let drops = Arc::clone(dropouts);
+    // Reused by every callback so the audio thread does not allocate once it is warm.
+    let mut cue_batch: Vec<(f32, f32)> = Vec::with_capacity(CUE_RING_CAPACITY);
+    let stream_res = match sample_format {
+        SampleFormat::F32 => device.build_output_stream(
+            &config,
+            move |data: &mut [f32], _| {
+                let filled = catch_unwind(AssertUnwindSafe(|| {
+                    fill_buffer_f32(
+                        data,
+                        channels,
+                        sample_rate,
+                        &st,
+                        &ring,
+                        &drops,
+                        &mut cue_batch,
+                    );
+                }));
+                if filled.is_err() {
+                    data.fill(0.0);
+                    drops.fetch_add(1, Ordering::Relaxed);
+                }
+            },
+            err_fn,
+            None,
+        ),
+        SampleFormat::I16 => device.build_output_stream(
+            &config,
+            move |data: &mut [i16], _| {
+                let filled = catch_unwind(AssertUnwindSafe(|| {
+                    fill_buffer_i16(
+                        data,
+                        channels,
+                        sample_rate,
+                        &st,
+                        &ring,
+                        &drops,
+                        &mut cue_batch,
+                    );
+                }));
+                if filled.is_err() {
+                    data.fill(0);
+                    drops.fetch_add(1, Ordering::Relaxed);
+                }
+            },
+            err_fn,
+            None,
+        ),
+        SampleFormat::U16 => device.build_output_stream(
+            &config,
+            move |data: &mut [u16], _| {
+                let filled = catch_unwind(AssertUnwindSafe(|| {
+                    fill_buffer_u16(
+                        data,
+                        channels,
+                        sample_rate,
+                        &st,
+                        &ring,
+                        &drops,
+                        &mut cue_batch,
+                    );
+                }));
+                if filled.is_err() {
+                    data.fill(u16::MAX / 2);
+                    drops.fetch_add(1, Ordering::Relaxed);
+                }
+            },
+            err_fn,
+            None,
+        ),
+        other => {
+            return Err(fail(
+                &device_name,
+                sample_rate,
+                format!("Unsupported sample format: {other:?}"),
+            ));
+        }
+    };
+
+    let stream = stream_res.map_err(|err| {
+        fail(
+            &device_name,
+            sample_rate,
+            format!("Failed to build audio stream: {err}"),
+        )
+    })?;
+    stream.play().map_err(|err| {
+        fail(
+            &device_name,
+            sample_rate,
+            format!("Failed to start audio stream: {err}"),
+        )
+    })?;
+
+    Ok(MasterStream {
+        stream,
+        device_name,
+        sample_rate,
+    })
+}
+
+/// Take the mix lock from the audio callback. The UI holds it for microseconds at a time, so a
+/// short bounded spin gets it instead of dropping the buffer; a lock poisoned by a panic on
+/// another thread is still usable for playback. `None` (counted as a dropout) means silence.
+fn lock_mix<'a>(
+    state: &'a Mutex<LiveMixState>,
+    dropouts: &AtomicU64,
+) -> Option<MutexGuard<'a, LiveMixState>> {
+    for _ in 0..MIX_LOCK_SPINS {
+        match state.try_lock() {
+            Ok(guard) => return Some(guard),
+            Err(TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock) => std::hint::spin_loop(),
+        }
     }
+    dropouts.fetch_add(1, Ordering::Relaxed);
+    None
 }
 
 impl AudioOutput {
@@ -314,138 +482,137 @@ impl AudioOutput {
     }
 
     /// Open the default OS audio output device (WASAPI on Windows) and start streaming.
-    /// Never panics: if no audio device is present, returns an inactive handle with `error`.
+    /// Never panics: if no audio device is present, returns an inactive handle with `error`
+    /// that [`AudioOutput::recover_if_lost`] keeps retrying, so a device plugged in later works.
     pub fn start_default() -> Self {
         let (sampler_tx, sampler_rx) = mpsc::channel();
         let mut mix = LiveMixState::new(44100);
         mix.sampler_rx = Some(sampler_rx);
         let state = Arc::new(Mutex::new(mix));
         let cue_ring = Arc::new(Mutex::new(VecDeque::with_capacity(CUE_RING_CAPACITY)));
-        let host = cpal::default_host();
-        let Some(device) = host.default_output_device() else {
-            return offline_output(
-                state,
-                cue_ring,
-                sampler_tx,
-                "None".to_string(),
-                44100,
-                Some("No default audio output device found".to_string()),
-            );
-        };
+        let stream_lost = Arc::new(AtomicBool::new(false));
+        let dropouts = Arc::new(AtomicU64::new(0));
 
-        let device_name = device
-            .name()
-            .unwrap_or_else(|_| "Default Audio Device".to_string());
-        let supported = match device.default_output_config() {
-            Ok(cfg) => cfg,
-            Err(err) => {
-                return offline_output(
-                    state,
-                    cue_ring,
-                    sampler_tx,
-                    device_name,
-                    44100,
-                    Some(format!("Audio config error: {err}")),
-                );
-            }
-        };
-
-        let sample_rate = supported.sample_rate().0;
-        let channels = supported.channels() as usize;
-        let sample_format = supported.sample_format();
-        let config: cpal::StreamConfig = supported.into();
-
-        let err_fn = |err| {
-            eprintln!("[djcraft-audio] master stream error: {err}");
-        };
-
-        let stream_res = match sample_format {
-            SampleFormat::F32 => {
-                let st = Arc::clone(&state);
-                let ring = Arc::clone(&cue_ring);
-                device.build_output_stream(
-                    &config,
-                    move |data: &mut [f32], _| {
-                        fill_buffer_f32(data, channels, sample_rate, &st, &ring);
-                    },
-                    err_fn,
-                    None,
-                )
-            }
-            SampleFormat::I16 => {
-                let st = Arc::clone(&state);
-                let ring = Arc::clone(&cue_ring);
-                device.build_output_stream(
-                    &config,
-                    move |data: &mut [i16], _| {
-                        fill_buffer_i16(data, channels, sample_rate, &st, &ring);
-                    },
-                    err_fn,
-                    None,
-                )
-            }
-            SampleFormat::U16 => {
-                let st = Arc::clone(&state);
-                let ring = Arc::clone(&cue_ring);
-                device.build_output_stream(
-                    &config,
-                    move |data: &mut [u16], _| {
-                        fill_buffer_u16(data, channels, sample_rate, &st, &ring);
-                    },
-                    err_fn,
-                    None,
-                )
-            }
-            other => {
-                return offline_output(
-                    state,
-                    cue_ring,
-                    sampler_tx,
-                    device_name,
-                    sample_rate,
-                    Some(format!("Unsupported sample format: {other:?}")),
-                );
-            }
-        };
-
-        let stream = match stream_res {
-            Ok(s) => s,
-            Err(err) => {
-                return offline_output(
-                    state,
-                    cue_ring,
-                    sampler_tx,
-                    device_name,
-                    sample_rate,
-                    Some(format!("Failed to build audio stream: {err}")),
-                );
-            }
-        };
-
-        if let Err(err) = stream.play() {
-            return offline_output(
-                state,
-                cue_ring,
-                sampler_tx,
-                device_name,
-                sample_rate,
-                Some(format!("Failed to start audio stream: {err}")),
-            );
-        }
-
-        Self {
-            _stream: Some(stream),
+        let opened = open_master_stream(None, &state, &cue_ring, &stream_lost, &dropouts);
+        let mut out = AudioOutput {
+            _stream: None,
             headphone_stream: None,
             state,
             cue_ring,
             sampler_tx,
             active_recording: None,
-            device_name,
+            stream_lost,
+            headphone_lost: Arc::new(AtomicBool::new(false)),
+            dropouts,
+            last_recover_attempt: None,
+            loss_reported: false,
+            device_name: "None".to_string(),
             headphone_device_name: None,
-            sample_rate,
-            active: true,
+            sample_rate: 44100,
+            active: false,
             error: None,
+        };
+        match opened {
+            Ok(master) => out.adopt_master(master),
+            Err(err) => {
+                out.device_name = err.device_name;
+                out.sample_rate = err.sample_rate;
+                out.error = Some(err.message);
+                out.stream_lost.store(true, Ordering::Relaxed);
+            }
         }
+        out
+    }
+
+    fn adopt_master(&mut self, master: MasterStream) {
+        self._stream = Some(master.stream);
+        self.device_name = master.device_name;
+        self.sample_rate = master.sample_rate;
+        self.active = true;
+        self.error = None;
+    }
+
+    /// Buffers the master callback had to fill with silence (mix lock busy or a callback panic).
+    pub fn dropout_count(&self) -> u64 {
+        self.dropouts.load(Ordering::Relaxed)
+    }
+
+    /// True while the master stream is down and waiting for [`AudioOutput::recover_if_lost`].
+    pub fn stream_lost(&self) -> bool {
+        self.stream_lost.load(Ordering::Relaxed)
+    }
+
+    /// Reopen a master or headphone stream the OS reported as failed (device unplugged, driver
+    /// reset, default device changed). Call once per UI frame: it does nothing while the streams
+    /// are healthy and retries at most every [`RECOVER_RETRY`]. The mix state is kept, so decks
+    /// carry on from where they were. Returns a status line when something changed.
+    pub fn recover_if_lost(&mut self) -> Option<String> {
+        let master_lost = self.stream_lost.load(Ordering::Relaxed);
+        let headphone_lost = self.headphone_lost.load(Ordering::Relaxed);
+        if !master_lost && !headphone_lost {
+            return None;
+        }
+        let now = Instant::now();
+        if let Some(last) = self.last_recover_attempt {
+            if now.duration_since(last) < RECOVER_RETRY {
+                return None;
+            }
+        }
+        self.last_recover_attempt = Some(now);
+        let mut report = None;
+
+        if master_lost {
+            // Drop the dead stream first: WASAPI will not reopen a device that is still held.
+            self._stream = None;
+            self.active = false;
+            self.stream_lost.store(false, Ordering::Relaxed);
+            let preferred = self.device_name.clone();
+            match open_master_stream(
+                Some(&preferred),
+                &self.state,
+                &self.cue_ring,
+                &self.stream_lost,
+                &self.dropouts,
+            ) {
+                Ok(master) => {
+                    self.adopt_master(master);
+                    self.loss_reported = false;
+                    report = Some(format!(
+                        "Audio output recovered on {} ({} Hz)",
+                        self.device_name, self.sample_rate
+                    ));
+                }
+                Err(err) => {
+                    self.stream_lost.store(true, Ordering::Relaxed);
+                    if !self.loss_reported {
+                        report = Some(format!(
+                            "Audio output lost ({}) - retrying every {} s",
+                            err.message,
+                            RECOVER_RETRY.as_secs()
+                        ));
+                    }
+                    self.loss_reported = true;
+                    self.error = Some(err.message);
+                }
+            }
+        }
+
+        if headphone_lost {
+            self.headphone_lost.store(false, Ordering::Relaxed);
+            if let Some(name) = self.headphone_device_name.clone() {
+                match self.set_headphone_device(Some(&name)) {
+                    Ok(_) => {
+                        report.get_or_insert(format!("Headphone output recovered on {name}"));
+                    }
+                    Err(_) => {
+                        // Keep the name so the next retry targets the same device.
+                        self.headphone_device_name = Some(name);
+                        self.headphone_lost.store(true, Ordering::Relaxed);
+                    }
+                }
+            }
+        }
+        report
     }
 
     /// Open (or close when `None`) a dedicated secondary WASAPI output device for Headphone PFL Cue.
@@ -483,8 +650,10 @@ impl AudioOutput {
         let sample_format = supported.sample_format();
         let config: cpal::StreamConfig = supported.into();
         let ring = Arc::clone(&self.cue_ring);
-        let err_fn = |err| {
+        let lost = Arc::clone(&self.headphone_lost);
+        let err_fn = move |err| {
             eprintln!("[djcraft-audio] headphone stream error: {err}");
+            lost.store(true, Ordering::Relaxed);
         };
 
         let stream = match sample_format {
@@ -1278,19 +1447,17 @@ fn fill_buffer_f32(
     sample_rate: u32,
     state: &Arc<Mutex<LiveMixState>>,
     cue_ring: &Arc<Mutex<VecDeque<(f32, f32)>>>,
+    dropouts: &AtomicU64,
+    cue_batch: &mut Vec<(f32, f32)>,
 ) {
-    let Ok(mut guard) = state.try_lock() else {
+    let Some(mut guard) = lock_mix(state, dropouts) else {
         data.fill(0.0);
         return;
     };
     let dt = 1.0 / sample_rate.max(1) as f64;
     let ch = channels.max(1);
     let push_hp = guard.has_headphone_stream;
-    let mut cue_batch = if push_hp {
-        Vec::with_capacity(data.len() / ch)
-    } else {
-        Vec::new()
-    };
+    cue_batch.clear();
 
     for frame in data.chunks_mut(ch) {
         let ((l, r), cue) = next_dual_bus_frame(&mut guard, dt);
@@ -1309,7 +1476,7 @@ fn fill_buffer_f32(
     }
     drop(guard);
     if push_hp {
-        push_cue_frames(cue_ring, &cue_batch);
+        push_cue_frames(cue_ring, cue_batch);
     }
 }
 
@@ -1319,19 +1486,17 @@ fn fill_buffer_i16(
     sample_rate: u32,
     state: &Arc<Mutex<LiveMixState>>,
     cue_ring: &Arc<Mutex<VecDeque<(f32, f32)>>>,
+    dropouts: &AtomicU64,
+    cue_batch: &mut Vec<(f32, f32)>,
 ) {
-    let Ok(mut guard) = state.try_lock() else {
+    let Some(mut guard) = lock_mix(state, dropouts) else {
         data.fill(0);
         return;
     };
     let dt = 1.0 / sample_rate.max(1) as f64;
     let ch = channels.max(1);
     let push_hp = guard.has_headphone_stream;
-    let mut cue_batch = if push_hp {
-        Vec::with_capacity(data.len() / ch)
-    } else {
-        Vec::new()
-    };
+    cue_batch.clear();
 
     for frame in data.chunks_mut(ch) {
         let ((l, r), cue) = next_dual_bus_frame(&mut guard, dt);
@@ -1352,7 +1517,7 @@ fn fill_buffer_i16(
     }
     drop(guard);
     if push_hp {
-        push_cue_frames(cue_ring, &cue_batch);
+        push_cue_frames(cue_ring, cue_batch);
     }
 }
 
@@ -1362,19 +1527,17 @@ fn fill_buffer_u16(
     sample_rate: u32,
     state: &Arc<Mutex<LiveMixState>>,
     cue_ring: &Arc<Mutex<VecDeque<(f32, f32)>>>,
+    dropouts: &AtomicU64,
+    cue_batch: &mut Vec<(f32, f32)>,
 ) {
-    let Ok(mut guard) = state.try_lock() else {
+    let Some(mut guard) = lock_mix(state, dropouts) else {
         data.fill(u16::MAX / 2);
         return;
     };
     let dt = 1.0 / sample_rate.max(1) as f64;
     let ch = channels.max(1);
     let push_hp = guard.has_headphone_stream;
-    let mut cue_batch = if push_hp {
-        Vec::with_capacity(data.len() / ch)
-    } else {
-        Vec::new()
-    };
+    cue_batch.clear();
 
     for frame in data.chunks_mut(ch) {
         let ((l, r), cue) = next_dual_bus_frame(&mut guard, dt);
@@ -1395,7 +1558,7 @@ fn fill_buffer_u16(
     }
     drop(guard);
     if push_hp {
-        push_cue_frames(cue_ring, &cue_batch);
+        push_cue_frames(cue_ring, cue_batch);
     }
 }
 

@@ -352,8 +352,19 @@ impl DjCraftApp {
                             ui.monospace(if self.audio_out.active {
                                 format!("Main Output: {}", self.audio_out.device_name)
                             } else {
-                                "Main Output: Offline".to_string()
+                                format!(
+                                    "Main Output: Offline ({}) - reconnecting",
+                                    self.audio_out.error.as_deref().unwrap_or("no device")
+                                )
                             });
+                            ui.monospace(format!(
+                                "Dropouts this session: {}",
+                                self.audio_out.dropout_count()
+                            ))
+                            .on_hover_text(
+                                "Buffers the audio thread had to fill with silence. \
+                                 It should stay at 0 during a set.",
+                            );
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
                                 ui.label("Headphone PFL Device:");

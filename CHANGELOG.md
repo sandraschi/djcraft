@@ -2,6 +2,14 @@
 
 All notable changes to DJCraft are documented in this file.
 
+## Unreleased
+
+- feat(app): crash log. A panic on any thread writes message, location and backtrace to `%LOCALAPPDATA%\djcraft\crash\`; the next start names the log in the status bar
+- feat(audio): the master and headphone streams reopen by themselves after the device is unplugged, the driver resets or no device was present at start (retry every 2 s, decks keep their state)
+- feat(audio): dropout counter (`Settings -> Audio`); the audio callback waits briefly for the mix lock instead of dropping the buffer, survives a poisoned lock and a panic inside the callback, and no longer allocates per buffer
+- feat(app): tracks decode and analyse on a worker thread, so loading a deck (file dialog, crates, touch remote, Auto-DJ) no longer freezes the window
+- feat(app): session restore. After a crash the decks are reloaded and parked, paused, at their last positions (`session.json`, autosaved every 5 s)
+
 ## 0.6.0 - 2026-12-23
 
 Changes since v0.5.0:
