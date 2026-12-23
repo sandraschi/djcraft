@@ -948,6 +948,64 @@ impl CrateStore {
         Ok(imported)
     }
 
+    /// Like [`CrateStore::scan_audio_folder`], but reads tags only for files the library does
+    /// not know yet, so it is cheap to repeat on every start. Returns the number of new tracks.
+    pub fn sync_audio_folder(&self, crate_id: i64, dir: &Path) -> Result<usize, DjError> {
+        if !dir.is_dir() {
+            return Err(DjError::Deck(format!(
+                "Folder not found: {}",
+                dir.display()
+            )));
+        }
+        let mut added = 0usize;
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(cur) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&cur) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_dir() {
+                    let hidden = p
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .is_some_and(|n| n.starts_with('.'));
+                    if !hidden {
+                        stack.push(p);
+                    }
+                } else if is_supported_audio(&p) {
+                    let path = p.to_string_lossy();
+                    let known: Option<i64> = self
+                        .conn
+                        .query_row(
+                            "SELECT id FROM tracks WHERE path = ?1",
+                            params![path.as_ref()],
+                            |r| r.get(0),
+                        )
+                        .ok();
+                    let tid = match known {
+                        Some(id) => id,
+                        None => {
+                            let (artist, title) = infer_artist_title(&p);
+                            added += 1;
+                            self.upsert_track(&path, &title, &artist, "", 0.0, "", 0.0)?
+                        }
+                    };
+                    self.add_track_to_crate(crate_id, tid)?;
+                }
+            }
+        }
+        Ok(added)
+    }
+
+    /// Number of tracks in the library, whatever crates they are in.
+    pub fn track_count(&self) -> Result<usize, DjError> {
+        self.conn
+            .query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get::<_, i64>(0))
+            .map(|n| n.max(0) as usize)
+            .map_err(|e| DjError::Deck(format!("Count tracks failed: {e}")))
+    }
+
     /// Import a Serato DJ `.crate` file (preserving `%%` subcrate hierarchy from filename).
     pub fn import_serato_crate(&self, crate_file: &Path) -> Result<ImportSummary, DjError> {
         let bytes = std::fs::read(crate_file)

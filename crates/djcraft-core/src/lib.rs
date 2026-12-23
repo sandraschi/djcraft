@@ -7,6 +7,7 @@
 pub mod command;
 pub mod config;
 pub mod crates_db;
+pub mod dj_apps;
 pub mod fleet_ai;
 pub mod i18n;
 pub mod i18n_craft;
@@ -31,6 +32,10 @@ pub use crates_db::{
     stem_audio_file_transparent, stem_audio_file_with_device, BatchStemSummary, CrateNode,
     CrateQuery, CrateSortField, CrateStore, CrateTrack, ImportSummary, ParallelAnalysisReport,
     TrackCueMeta,
+};
+pub use dj_apps::{
+    detect_dj_libraries, import_detected_library, DetectedLibrary, DjApp, LibraryImportReport,
+    SearchRoots,
 };
 pub use fleet_ai::{
     butterchurn_sync_bpm, chat_with_booth_ai, fetch_available_models, generate_speech_drop,
