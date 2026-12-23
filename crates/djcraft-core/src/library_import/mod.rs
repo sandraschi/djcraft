@@ -11,6 +11,7 @@
 
 pub mod engine;
 pub mod mixxx;
+pub mod plex;
 mod rekordbox_anlz;
 pub mod rekordbox_pdb;
 pub mod serato_db;

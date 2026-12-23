@@ -53,6 +53,10 @@ pub use ipc::{
     live_port_path, send_ipc_request, send_ipc_request_to_port, start_ipc_server, IpcReceiver,
     IpcRequest, IpcResponse,
 };
+pub use library_import::plex::{
+    plex_music_sections, plex_server_version, read_plex_library, PlexSection, PlexSettings,
+    PLEX_LOCAL_URL, PLEX_TOKEN_ENV,
+};
 pub use library_import::{
     read_library, ImportOptions, ImportOutcome, ImportedCue, ImportedLibrary, ImportedPlaylist,
     ImportedTrack, LIBRARY_FORMATS,

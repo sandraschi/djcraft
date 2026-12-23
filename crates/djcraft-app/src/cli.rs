@@ -91,6 +91,43 @@ enum Commands {
         #[arg(long)]
         db: Option<String>,
     },
+    /// Check the connection to a Plex Media Server and list its music libraries. The token is
+    /// read from the PLEX_TOKEN environment variable or the saved Plex settings, never from
+    /// the command line
+    PlexCheck {
+        /// Server address; default: the saved one, else http://127.0.0.1:32400
+        #[arg(long)]
+        url: Option<String>,
+    },
+    /// Import the music libraries and audio playlists of a Plex Media Server (tags, rating,
+    /// play count; no tempo, key or cues). Token as for plex-check
+    PlexImport {
+        /// Server address; default: the saved one, else http://127.0.0.1:32400
+        #[arg(long)]
+        url: Option<String>,
+        /// Music library to import, by title or key; repeat for several. Needed when the
+        /// server has more than one, unless --all is given
+        #[arg(long = "library")]
+        libraries: Vec<String>,
+        /// Import every music library of the server
+        #[arg(long)]
+        all: bool,
+        /// Start of the file paths as the server reports them, e.g. /volume1/music
+        #[arg(long)]
+        path_from: Option<String>,
+        /// What stands in its place on this computer, e.g. Z:\Music
+        #[arg(long)]
+        path_to: Option<String>,
+        /// Report what would be imported without writing anything
+        #[arg(long)]
+        dry_run: bool,
+        /// Import into this DJCraft library file instead of the default one
+        #[arg(long)]
+        db: Option<String>,
+        /// Keep address, path mapping and token for next time
+        #[arg(long)]
+        save: bool,
+    },
     /// Import a Native Instruments Traktor Pro 4 collection.nml library (tracks, playlists, BPM, Camelot, CUE_V2)
     CrateImportTraktor { path: String },
     /// Export a crate (or full library when crate_id is omitted) to Traktor Pro 4 collection.nml
@@ -482,6 +519,80 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             dry_run,
             db,
         } => run_library_import(&format, &path, dry_run, db.as_deref())?,
+        Commands::PlexCheck { url } => {
+            let mut settings = djcraft_core::PlexSettings::load();
+            if let Some(url) = url {
+                settings.url = url;
+            }
+            let version = djcraft_core::plex_server_version(&settings.url)?;
+            let sections = djcraft_core::plex_music_sections(&settings)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "url": settings.url,
+                    "version": version,
+                    "music_libraries": sections,
+                }))?
+            );
+        }
+        Commands::PlexImport {
+            url,
+            libraries,
+            all,
+            path_from,
+            path_to,
+            dry_run,
+            db,
+            save,
+        } => {
+            let mut settings = djcraft_core::PlexSettings::load();
+            if let Some(url) = url {
+                settings.url = url;
+            }
+            if let Some(path_from) = path_from {
+                settings.path_from = path_from;
+            }
+            if let Some(path_to) = path_to {
+                settings.path_to = path_to;
+            }
+            if all {
+                settings.libraries.clear();
+            } else if !libraries.is_empty() {
+                settings.libraries = libraries;
+            }
+            if settings.libraries.is_empty() && !all {
+                let sections = djcraft_core::plex_music_sections(&settings)?;
+                if sections.len() > 1 {
+                    let titles: Vec<&str> = sections.iter().map(|s| s.title.as_str()).collect();
+                    return Err(format!(
+                        "This server has {} music libraries. Name the ones to import with --library (repeatable), or pass --all: {}",
+                        sections.len(),
+                        titles.join(", ")
+                    )
+                    .into());
+                }
+            }
+            let store = match db {
+                Some(db) => CrateStore::open(Path::new(&db))?,
+                None => CrateStore::open_default()?,
+            };
+            let started = std::time::Instant::now();
+            let library = djcraft_core::read_plex_library(&settings)?;
+            let read_ms = started.elapsed().as_millis();
+            let outcome = store.apply_import(&library, djcraft_core::ImportOptions { dry_run })?;
+            if save {
+                settings.save()?;
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "summary": outcome.summary(),
+                    "outcome": outcome,
+                    "read_ms": read_ms,
+                    "total_ms": started.elapsed().as_millis(),
+                }))?
+            );
+        }
         Commands::CrateImportRekordbox { path } => {
             let store = CrateStore::open_default()?;
             let summary = djcraft_core::import_rekordbox_xml_file(&store, Path::new(&path))?;
