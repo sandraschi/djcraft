@@ -187,12 +187,13 @@ fn main() {
                         },
                         {
                             "name": "djcraft_crate_import",
-                            "description": "Import a Serato DJ (.crate), VirtualDJ (.vdjfolder / .m3u / .m3u8), AlphaTheta Rekordbox XML (rekordbox.xml), or Traktor Pro 4 (collection.nml) library into DJCraft.",
+                            "description": "Import into DJCraft. Playlist files: Serato DJ (.crate), VirtualDJ (.vdjfolder / .m3u / .m3u8), Rekordbox XML (rekordbox.xml), Traktor Pro 4 (collection.nml). Whole libraries with tempo, key and cues: mixxx (mixxxdb.sqlite), vdj-db (database.xml), serato-db (database V2), engine (the Engine Library folder). dry_run reports what a whole-library import would do without writing.",
                             "inputSchema": {
                                 "type": "object",
                                 "properties": {
-                                    "format": { "type": "string", "enum": ["serato", "vdj", "rekordbox", "traktor"] },
-                                    "path": { "type": "string" }
+                                    "format": { "type": "string", "enum": ["serato", "vdj", "rekordbox", "traktor", "mixxx", "vdj-db", "serato-db", "engine"] },
+                                    "path": { "type": "string" },
+                                    "dry_run": { "type": "boolean" }
                                 },
                                 "required": ["format", "path"]
                             }
@@ -749,9 +750,29 @@ fn main() {
                         "djcraft_crate_import" => {
                             let fmt = args.get("format").and_then(|v| v.as_str()).unwrap_or("");
                             let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
-                            match CrateStore::open_default() {
-                                Ok(store) => {
-                                    let res = match fmt {
+                            let dry_run = args
+                                .get("dry_run")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false);
+                            if djcraft_core::LIBRARY_FORMATS.contains(&fmt) {
+                                // Whole-library databases: every track with tempo, key and cues.
+                                match CrateStore::open_default().and_then(|store| {
+                                    let library = djcraft_core::read_library(fmt, Path::new(path))?;
+                                    store.apply_import(
+                                        &library,
+                                        djcraft_core::ImportOptions { dry_run },
+                                    )
+                                }) {
+                                    Ok(outcome) => json!({
+                                        "summary": outcome.summary(),
+                                        "outcome": outcome,
+                                    }),
+                                    Err(e) => json!({ "error": e.to_string() }),
+                                }
+                            } else {
+                                match CrateStore::open_default() {
+                                    Ok(store) => {
+                                        let res = match fmt {
                                     "serato" => store.import_serato_crate(Path::new(path)),
                                     "vdj" => store.import_vdj_file(Path::new(path)),
                                     "rekordbox" => {
@@ -761,17 +782,17 @@ fn main() {
                                         djcraft_core::import_traktor_nml_file(&store, Path::new(path))
                                     }
                                     _ => Err(djcraft_core::DjError::Deck(format!(
-                                        "Unsupported format '{fmt}'. Expected serato, vdj, rekordbox, or traktor."
+                                        "Unsupported format '{fmt}'. Expected serato, vdj, rekordbox, traktor, mixxx, vdj-db, serato-db or engine."
                                     ))),
                                 };
-                                    match res {
-                                        Ok(sum) => {
-                                            serde_json::to_value(sum).unwrap_or_else(|_| json!({}))
+                                        match res {
+                                            Ok(sum) => serde_json::to_value(sum)
+                                                .unwrap_or_else(|_| json!({})),
+                                            Err(e) => json!({ "error": e.to_string() }),
                                         }
-                                        Err(e) => json!({ "error": e.to_string() }),
                                     }
+                                    Err(e) => json!({ "error": e.to_string() }),
                                 }
-                                Err(e) => json!({ "error": e.to_string() }),
                             }
                         }
                         "djcraft_crate_export" => {

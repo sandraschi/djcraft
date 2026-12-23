@@ -43,6 +43,31 @@ DJCraft reads and writes native crate formats directly in Safe Rust (`crates/djc
 | **VirtualDJ `.vdjfolder`** | Import & Export | XML `<VirtualFolder>` / `<song path="..." />` |
 | **Extended M3U8 (`.m3u` / `.m3u8`)** | Import & Export | Standard playlist interop |
 
+### Whole-library import
+
+The formats above carry only track lists. A whole-library import reads another application's
+track database and brings tempo, key, rating, comment, hot cues (up to 8 stored, 4 shown on the
+decks), the beatgrid anchor and the playlists (`crates/djcraft-core/src/library_import/`).
+
+| Source | `--format` | Path to give | Checked against |
+| :--- | :--- | :--- | :--- |
+| **Mixxx** | `mixxx` | `mixxxdb.sqlite` | a real library |
+| **VirtualDJ** | `vdj-db` | `database.xml` (one per drive, in `<drive>:\VirtualDJ`) | a real library |
+| **Serato DJ** | `serato-db` | `_Serato_\database V2` | fixtures only |
+| **Engine DJ 2+** | `engine` | the `Engine Library` folder | fixtures only |
+
+Rules: the other application's files are opened read-only. An import only fills fields that are
+empty in DJCraft and only adds cues to tracks that have none, so it never overwrites your own
+analysis and can be repeated. Tracks land under `Imported/<source>/...`. `--dry-run` reports
+what would change without writing. First-run setup (Music step) finds these databases and offers
+Preview and Import. Serato keeps hot cues in the audio files; they are read from the tags after
+the database import. Not imported: loops, Engine Prime 1.x libraries, rekordbox device exports.
+
+```powershell
+djcraft-cli library-import --format mixxx "$env:LOCALAPPDATA\Mixxx\mixxxdb.sqlite" --dry-run
+djcraft-cli library-import --format vdj-db "E:\VirtualDJ\database.xml"
+```
+
 ### CLI Examples
 ```powershell
 djcraft-cli crate-list

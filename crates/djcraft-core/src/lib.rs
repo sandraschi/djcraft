@@ -35,8 +35,8 @@ pub use crates_db::{
     TrackCueMeta,
 };
 pub use dj_apps::{
-    detect_dj_libraries, import_detected_library, DetectedLibrary, DjApp, LibraryImportReport,
-    SearchRoots,
+    detect_dj_libraries, import_detected_library, DetectedDatabase, DetectedLibrary, DjApp,
+    LibraryImportReport, SearchRoots,
 };
 pub use fleet_ai::{
     butterchurn_sync_bpm, chat_with_booth_ai, fetch_available_models, generate_speech_drop,

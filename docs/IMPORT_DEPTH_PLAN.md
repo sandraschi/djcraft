@@ -1,6 +1,6 @@
 # Import Depth Plan (2026-12-23)
 
-Status: proposed, not started. Closes `docs/gaps.md` item 8.
+Status (2026-12-23): phases 0-4 and the wiring of phase 6 are done. Phases 1 and 2 were checked against real libraries; phases 3 and 4 have fixture tests only. Phases 5 and 7 are not started. Closes `docs/gaps.md` item 8 when complete.
 
 ## Goal
 

@@ -81,6 +81,8 @@ pub(crate) struct SetupState {
     pub(crate) step: SetupStep,
     /// `None` until the Music step is first shown.
     detected: Option<Vec<DetectedLibrary>>,
+    /// Detection running on a worker thread.
+    detecting: Option<Receiver<Vec<DetectedLibrary>>>,
     /// Library roots already imported in this run, so the button is not offered twice.
     imported_roots: Vec<PathBuf>,
     jobs: Vec<(String, Receiver<LibraryJobDone>)>,
@@ -188,24 +190,26 @@ impl DjCraftApp {
         }));
     }
 
-    fn start_library_import(&mut self, library: DetectedLibrary) {
+    /// Imports a detected library on a worker thread; with `dry_run` only reports what an
+    /// import would do.
+    fn start_library_import(&mut self, library: DetectedLibrary, dry_run: bool) {
         let app = library.app.label();
-        self.setup.imported_roots.push(library.root.clone());
-        let label = format!("Importing {app} library");
+        if !dry_run {
+            self.setup.imported_roots.push(library.root.clone());
+        }
+        let label = format!(
+            "{} {app} library",
+            if dry_run { "Previewing" } else { "Importing" }
+        );
         self.setup.jobs.push(run_library_job(label, move |store| {
-            let report = import_detected_library(store, &library);
+            let report = import_detected_library(store, &library, dry_run);
+            let mut failed = report.failed.clone();
+            for outcome in &report.databases {
+                failed.extend(outcome.warnings.iter().map(|w| format!("note: {w}")));
+            }
             LibraryJobDone {
-                summary: format!(
-                    "{app}: {} track entries from {} file(s){}",
-                    report.tracks,
-                    report.files_imported,
-                    if report.failed.is_empty() {
-                        String::new()
-                    } else {
-                        format!(", {} file(s) failed", report.failed.len())
-                    }
-                ),
-                failed: report.failed,
+                summary: format!("{app}: {}", report.summary()),
+                failed,
             }
         }));
     }
@@ -560,11 +564,42 @@ impl DjCraftApp {
 
         ui.add_space(12.0);
         strong(ui, palette, "Other DJ software on this computer");
-        if self.setup.detected.is_none() {
+        // Probing drive letters can take a moment, so detection runs off the UI thread.
+        // (A screenshot run captures an early frame, so it looks straight away.)
+        if self.setup.detected.is_none() && self.screenshot_out.is_some() {
             self.setup.detected = Some(detect_dj_libraries(&SearchRoots::from_env()));
         }
+        if self.setup.detected.is_none() {
+            match &self.setup.detecting {
+                None => {
+                    let (tx, rx) = channel();
+                    std::thread::spawn(move || {
+                        let _ = tx.send(detect_dj_libraries(&SearchRoots::from_env()));
+                    });
+                    self.setup.detecting = Some(rx);
+                }
+                Some(rx) => match rx.try_recv() {
+                    Ok(found) => {
+                        self.setup.detected = Some(found);
+                        self.setup.detecting = None;
+                    }
+                    Err(TryRecvError::Empty) => {}
+                    Err(TryRecvError::Disconnected) => {
+                        self.setup.detected = Some(Vec::new());
+                        self.setup.detecting = None;
+                    }
+                },
+            }
+        }
+        if self.setup.detected.is_none() {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Looking for other DJ software...");
+            });
+        }
+        let still_looking = self.setup.detected.is_none();
         let detected = self.setup.detected.clone().unwrap_or_default();
-        if detected.is_empty() {
+        if detected.is_empty() && !still_looking {
             ui.label("No Serato, VirtualDJ, rekordbox, Traktor, Mixxx or Engine DJ library found.");
         }
         for library in detected {
@@ -573,11 +608,23 @@ impl DjCraftApp {
                 theme::status_dot(ui, library.importable());
                 strong(ui, palette, library.app.label());
                 if library.importable() {
-                    ui.label(format!("{} file(s)", library.files.len()));
+                    ui.label(library.describe());
                     if self.setup.imported_roots.contains(&library.root) {
                         ui.label("import started");
-                    } else if ui.button("Import").clicked() {
-                        self.start_library_import(library.clone());
+                    } else {
+                        if !library.databases.is_empty()
+                            && ui
+                                .button("Preview")
+                                .on_hover_text(
+                                    "Count what an import would bring, without changing anything.",
+                                )
+                                .clicked()
+                        {
+                            self.start_library_import(library.clone(), true);
+                        }
+                        if ui.button("Import").clicked() {
+                            self.start_library_import(library.clone(), false);
+                        }
                     }
                 }
             });
