@@ -155,6 +155,7 @@ impl SkinId {
                     Color32::from_rgb(192, 132, 252),
                     Color32::from_rgb(236, 72, 153),
                 ],
+                art: SkinArt::default(),
                 decor: CardDecorConfig::default(),
             },
             Self::ClubDark => SkinPalette {
@@ -183,6 +184,7 @@ impl SkinId {
                     Color32::from_rgb(236, 72, 153),
                     Color32::from_rgb(168, 85, 247),
                 ],
+                art: SkinArt::default(),
                 decor: CardDecorConfig::default(),
             },
             Self::MidnightBooth => SkinPalette {
@@ -211,6 +213,7 @@ impl SkinId {
                     Color32::from_rgb(96, 165, 250),
                     Color32::from_rgb(248, 113, 113),
                 ],
+                art: SkinArt::default(),
                 decor: CardDecorConfig::default(),
             },
             Self::CarbonDeck => SkinPalette {
@@ -239,6 +242,7 @@ impl SkinId {
                     Color32::from_rgb(168, 85, 247),
                     Color32::from_rgb(236, 72, 153),
                 ],
+                art: SkinArt::default(),
                 decor: CardDecorConfig::default(),
             },
             Self::ShockingPink => SkinPalette {
@@ -267,6 +271,7 @@ impl SkinId {
                     Color32::from_rgb(217, 70, 239),
                     Color32::from_rgb(244, 63, 94),
                 ],
+                art: SkinArt::default(),
                 decor: CardDecorConfig {
                     style: CardDecorStyle::NeonGlow,
                     border_width: 2.2,
@@ -300,6 +305,7 @@ impl SkinId {
                     Color32::from_rgb(147, 51, 234),
                     Color32::from_rgb(219, 39, 119),
                 ],
+                art: SkinArt::default(),
                 decor: CardDecorConfig::default(),
             },
             Self::LcarsStarfleet => SkinPalette {
@@ -328,6 +334,7 @@ impl SkinId {
                     Color32::from_rgb(204, 102, 153),
                     Color32::from_rgb(255, 85, 85),
                 ],
+                art: SkinArt::default(),
                 decor: CardDecorConfig {
                     style: CardDecorStyle::LcarsBracket,
                     border_width: 2.2,
@@ -361,6 +368,7 @@ impl SkinId {
                     Color32::from_rgb(236, 72, 153),
                     Color32::from_rgb(234, 179, 8),
                 ],
+                art: SkinArt::default(),
                 decor: CardDecorConfig {
                     style: CardDecorStyle::OrnateDoubleBorder,
                     border_width: 2.2,
@@ -394,6 +402,7 @@ impl SkinId {
                     Color32::from_rgb(192, 132, 252),
                     Color32::from_rgb(250, 204, 21),
                 ],
+                art: SkinArt::default(),
                 decor: CardDecorConfig {
                     style: CardDecorStyle::NeonGlow,
                     border_width: 2.2,
@@ -403,6 +412,21 @@ impl SkinId {
             },
         }
     }
+}
+
+/// Images a skin paints controls with. A control whose entry is `None` paints its shapes.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SkinArt {
+    pub knob: Option<KnobArt>,
+}
+
+/// A rotary knob from the skin image: `body` stays still, `pointer` turns with the value.
+/// Both are regions in texture coordinates.
+#[derive(Debug, Clone, Copy)]
+pub struct KnobArt {
+    pub texture: egui::TextureId,
+    pub body: egui::Rect,
+    pub pointer: egui::Rect,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -423,6 +447,8 @@ pub struct SkinPalette {
     pub fader_slot: Color32,
     pub fader_cap: Color32,
     pub pad_colors: [Color32; 8],
+    /// Images some controls are painted with; empty for skins without images.
+    pub art: SkinArt,
     pub decor: CardDecorConfig,
 }
 

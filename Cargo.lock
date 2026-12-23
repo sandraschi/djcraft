@@ -1271,6 +1271,7 @@ dependencies = [
  "djcraft-stems",
  "eframe",
  "egui",
+ "image",
  "rfd",
  "serde",
  "serde_json",

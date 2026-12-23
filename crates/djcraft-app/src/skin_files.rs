@@ -8,11 +8,16 @@ use std::path::{Path, PathBuf};
 use egui::Color32;
 use serde::{Deserialize, Serialize};
 
-use crate::skins::{BackdropStyle, CardDecorConfig, CardDecorStyle, SkinId, SkinPalette};
+use crate::skin_art::{load_art, ArtDoc, LoadedArt};
+use crate::skins::{BackdropStyle, CardDecorConfig, CardDecorStyle, SkinArt, SkinId, SkinPalette};
 use crate::DjCraftApp;
 
 /// Version of the file format, the value of `djcraft_skin`.
 pub(crate) const SKIN_FORMAT: u32 = 1;
+/// Format of a skin folder with images.
+pub(crate) const SKIN_FORMAT_ART: u32 = 2;
+/// Name of the skin file inside a skin folder.
+pub(crate) const FOLDER_SKIN_FILE: &str = "skin.json";
 const MAX_FILE_BYTES: u64 = 64 * 1024;
 /// Text must stand out from the card it sits on (WCAG contrast ratio).
 const MIN_TEXT_CONTRAST: f32 = 4.5;
@@ -31,6 +36,9 @@ struct SkinDoc {
     card_decoration: Option<CardDecorStyle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     backdrop: Option<BackdropStyle>,
+    /// Images for controls; needs format 2 and a skin folder with `atlas.png`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    art: Option<ArtDoc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -62,6 +70,10 @@ pub(crate) struct SkinFile {
     pub(crate) palette: SkinPalette,
     pub(crate) decor: Option<CardDecorStyle>,
     pub(crate) backdrop: Option<BackdropStyle>,
+    /// What the file says about images, before the image is read.
+    art_doc: Option<ArtDoc>,
+    /// The images, for a skin folder whose atlas loaded.
+    pub(crate) art: Option<LoadedArt>,
 }
 
 fn hex(color: Color32) -> String {
@@ -98,11 +110,15 @@ pub(crate) fn contrast(a: Color32, b: Color32) -> f32 {
 /// Reads the text of a skin file. `id` is the file name without extension.
 pub(crate) fn parse_skin(id: &str, text: &str) -> Result<SkinFile, String> {
     let doc: SkinDoc = serde_json::from_str(text).map_err(|e| format!("not a skin file: {e}"))?;
-    if doc.djcraft_skin != SKIN_FORMAT {
+    if !(SKIN_FORMAT..=SKIN_FORMAT_ART).contains(&doc.djcraft_skin) {
         return Err(format!(
-            "skin format {} is not known to this version (expected {SKIN_FORMAT})",
+            "skin format {} is not known to this version (expected {SKIN_FORMAT} or \
+             {SKIN_FORMAT_ART})",
             doc.djcraft_skin
         ));
+    }
+    if doc.art.is_some() && doc.djcraft_skin < SKIN_FORMAT_ART {
+        return Err(format!("art needs \"djcraft_skin\": {SKIN_FORMAT_ART}"));
     }
     let clean = |raw: &str| -> String {
         raw.chars()
@@ -141,6 +157,7 @@ pub(crate) fn parse_skin(id: &str, text: &str) -> Result<SkinFile, String> {
         fader_slot: parse_hex("fader_slot", &c.fader_slot)?,
         fader_cap: parse_hex("fader_cap", &c.fader_cap)?,
         pad_colors,
+        art: SkinArt::default(),
         decor: CardDecorConfig::default(),
     };
     // A skin nobody can read in a dark booth is refused, not loaded.
@@ -172,6 +189,8 @@ pub(crate) fn parse_skin(id: &str, text: &str) -> Result<SkinFile, String> {
         palette,
         decor: doc.card_decoration,
         backdrop: doc.backdrop,
+        art_doc: doc.art,
+        art: None,
     })
 }
 
@@ -182,8 +201,23 @@ pub(crate) fn skin_text(
     decor: CardDecorStyle,
     backdrop: BackdropStyle,
 ) -> String {
+    skin_text_with_art(name, palette, decor, backdrop, None)
+}
+
+/// The text of the `skin.json` of a skin folder whose image is described by `art`.
+pub(crate) fn skin_text_with_art(
+    name: &str,
+    palette: &SkinPalette,
+    decor: CardDecorStyle,
+    backdrop: BackdropStyle,
+    art: Option<ArtDoc>,
+) -> String {
     let doc = SkinDoc {
-        djcraft_skin: SKIN_FORMAT,
+        djcraft_skin: if art.is_some() {
+            SKIN_FORMAT_ART
+        } else {
+            SKIN_FORMAT
+        },
         name: name.to_string(),
         author: String::new(),
         light: palette.is_light,
@@ -206,6 +240,7 @@ pub(crate) fn skin_text(
         },
         card_decoration: Some(decor),
         backdrop: Some(backdrop),
+        art,
     };
     serde_json::to_string_pretty(&doc).unwrap_or_default()
 }
@@ -228,22 +263,53 @@ pub(crate) fn read_skin_files(dir: &Path) -> (Vec<SkinFile>, Vec<String>) {
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+        // A skin is one .json file, or a folder with skin.json and its image.
+        let folder = path.is_dir();
+        let file = if folder {
+            path.join(FOLDER_SKIN_FILE)
+        } else {
+            path.clone()
+        };
+        if folder && !file.is_file() {
             continue;
         }
-        let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
+        if !folder && path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let stem = if folder {
+            path.file_name()
+        } else {
+            path.file_stem()
+        };
+        let Some(id) = stem.and_then(|s| s.to_str()) else {
             continue;
         };
-        let too_big = entry.metadata().is_ok_and(|m| m.len() > MAX_FILE_BYTES);
+        let too_big = std::fs::metadata(&file).is_ok_and(|m| m.len() > MAX_FILE_BYTES);
         let read = if too_big {
             Err("larger than 64 KB".to_string())
         } else {
-            std::fs::read_to_string(&path)
+            std::fs::read_to_string(&file)
                 .map_err(|e| e.to_string())
                 .and_then(|text| parse_skin(id, &text))
+                .and_then(|mut skin| {
+                    match (&skin.art_doc, folder) {
+                        (Some(doc), true) => skin.art = Some(load_art(&path, doc)?),
+                        (Some(_), false) => {
+                            return Err(format!(
+                                "art needs a folder: {id}/{FOLDER_SKIN_FILE} beside {}",
+                                crate::skin_art::ATLAS_FILE
+                            ))
+                        }
+                        (None, _) => {}
+                    }
+                    Ok(skin)
+                })
         };
         match read {
             Ok(skin) => skins.push(skin),
+            Err(problem) if folder => {
+                problems.push(format!("{id}/{FOLDER_SKIN_FILE}: {problem}"));
+            }
             Err(problem) => problems.push(format!("{id}.json: {problem}")),
         }
     }
@@ -273,6 +339,62 @@ impl DjCraftApp {
             .unwrap_or_default();
         self.file_skins = skins;
         self.file_skin_problems = problems;
+        // The image of a skin may have changed on disk.
+        self.skin_texture = None;
+    }
+
+    /// The colours of the chosen skin and, when it has images, its art as a texture.
+    pub(crate) fn skinned_palette(&mut self, ctx: &egui::Context) -> SkinPalette {
+        let mut palette = self.base_palette();
+        let wanted = self
+            .chosen_file_skin()
+            .and_then(|skin| Some((skin.id.clone(), skin.art.clone()?)));
+        let Some((id, art)) = wanted else {
+            self.skin_texture = None;
+            return palette;
+        };
+        if self
+            .skin_texture
+            .as_ref()
+            .is_none_or(|(have, _)| have != &id)
+        {
+            // Art is larger than it is drawn at 100%, so it is shrunk through mipmaps.
+            let options = egui::TextureOptions {
+                magnification: egui::TextureFilter::Linear,
+                minification: egui::TextureFilter::Linear,
+                mipmap_mode: Some(egui::TextureFilter::Linear),
+                ..egui::TextureOptions::default()
+            };
+            let texture =
+                ctx.load_texture(format!("skin-{id}"), art.atlas.as_ref().clone(), options);
+            self.skin_texture = Some((id, texture));
+        }
+        if let Some((_, texture)) = &self.skin_texture {
+            palette.art = art.with_texture(texture.id());
+        }
+        palette
+    }
+
+    /// Writes the sample skin with images into the skins folder and gives its id. Its knob
+    /// image is drawn by code (`skin_art::sample_atlas`), so no image file ships with DJCraft.
+    pub(crate) fn write_sample_skin(&mut self) -> Result<String, String> {
+        let id = "sample-steel-knobs";
+        let dir = skins_dir()
+            .ok_or("No folder for application data")?
+            .join(id);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let sample = SkinId::CarbonDeck;
+        let text = skin_text_with_art(
+            "Steel Knobs (sample)",
+            &sample.palette(),
+            sample.recommended_decor(),
+            sample.recommended_backdrop(),
+            Some(crate::skin_art::sample_art_doc()),
+        );
+        std::fs::write(dir.join(FOLDER_SKIN_FILE), text).map_err(|e| e.to_string())?;
+        crate::skin_art::write_atlas(&dir, &crate::skin_art::sample_atlas())?;
+        self.reload_skin_files();
+        Ok(id.to_string())
     }
 
     fn chosen_file_skin(&self) -> Option<&SkinFile> {
@@ -406,6 +528,21 @@ impl DjCraftApp {
             {
                 self.save_skin_copy();
             }
+            if ui
+                .button("Add the sample skin with images")
+                .on_hover_text(
+                    "Writes the folder sample-steel-knobs with skin.json and atlas.png: knobs \
+                     painted from an image. A start for a skin with images of your own.",
+                )
+                .clicked()
+            {
+                match self.write_sample_skin() {
+                    Ok(id) => {
+                        self.set_file_skin(&id);
+                    }
+                    Err(e) => self.status_msg = format!("Sample skin not written: {e}"),
+                }
+            }
             if ui.button("Reload").clicked() {
                 self.reload_skin_files();
                 self.status_msg = format!(
@@ -464,10 +601,10 @@ mod tests {
             .contains("not a skin file"));
 
         let mut doc = sample();
-        doc["djcraft_skin"] = 2.into();
+        doc["djcraft_skin"] = 3.into();
         assert!(parse_skin("x", &doc.to_string())
             .expect_err("version")
-            .contains("format 2"));
+            .contains("format 3"));
 
         let mut doc = sample();
         doc["colors"]["deck_a"] = "red".into();

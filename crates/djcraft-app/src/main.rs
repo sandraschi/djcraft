@@ -16,6 +16,7 @@ mod session;
 mod set_and_rooms;
 mod settings;
 mod setup;
+mod skin_art;
 mod skin_files;
 mod skins;
 mod studio_dock;
@@ -65,7 +66,7 @@ struct Args {
     /// Capture one rendered frame to a PPM image path and exit.
     #[arg(long)]
     screenshot: Option<PathBuf>,
-    /// Override initial skin (battle, club, midnight, carbon, pink, daylight).
+    /// Override initial skin (a built-in id such as battle, club, midnight, carbon, pink, daylight, or a skin file or folder name).
     #[arg(long)]
     skin: Option<String>,
     /// Start in 4-deck layout.
@@ -89,6 +90,9 @@ struct Args {
     /// With --setup: the step to open (sound, controller, music, ready).
     #[arg(long)]
     setup_step: Option<String>,
+    /// Write the sample skin with images into the skins folder and use it for this run.
+    #[arg(long)]
+    sample_skin: bool,
     /// Open the Music Sources window at start.
     #[arg(long)]
     music_sources: bool,
@@ -578,6 +582,8 @@ struct DjCraftApp {
     show_music_sources: bool,
     file_skins: Vec<skin_files::SkinFile>,
     file_skin_problems: Vec<String>,
+    /// The image of the chosen skin as a texture, with the id of that skin.
+    skin_texture: Option<(String, egui::TextureHandle)>,
     music_sources_plex: Option<music_sources::PlexSummary>,
     show_help_center: bool,
     help_tab: HelpTab,
@@ -899,6 +905,7 @@ impl DjCraftApp {
             show_music_sources: false,
             file_skins: Vec::new(),
             file_skin_problems: Vec::new(),
+            skin_texture: None,
             music_sources_plex: None,
             show_help_center: false,
             help_tab: HelpTab::GetStarted,
@@ -3228,7 +3235,7 @@ impl eframe::App for DjCraftApp {
         self.tick_room2_autoplay();
         self.tick_lighting_assistant();
         let ctx = ui.ctx().clone();
-        let palette = self.base_palette().with_decor(CardDecorConfig {
+        let palette = self.skinned_palette(&ctx).with_decor(CardDecorConfig {
             style: self.prefs.card_decor,
             border_width: self.prefs.card_border_width,
             card_opacity: self.prefs.card_opacity,
@@ -4917,6 +4924,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         app.prefs.backdrop = app.prefs.skin.recommended_backdrop();
         // Any other name can be a skin file.
         let _ = app.apply_file_skin(sk);
+    }
+    if args.sample_skin {
+        match app.write_sample_skin() {
+            Ok(id) => {
+                let _ = app.apply_file_skin(&id);
+            }
+            Err(e) => eprintln!("Sample skin not written: {e}"),
+        }
     }
     if args.four_deck {
         app.prefs.four_deck_layout = true;

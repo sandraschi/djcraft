@@ -294,28 +294,46 @@ pub fn rotary_knob(
             );
         }
 
-        // Knob cap body + highlight rim
-        painter.circle_filled(center, radius, palette.knob_body);
-        painter.circle_stroke(
-            center,
-            radius,
-            Stroke::new(
-                1.5,
-                if resp.hovered() || resp.dragged() {
-                    accent
-                } else {
-                    palette.card_border
-                },
-            ),
-        );
+        if let Some(art) = palette.art.knob {
+            // Cap and pointer from the skin image; the value arc above stays painted, so it
+            // keeps the colour of its deck.
+            let cap = egui::Rect::from_center_size(center, Vec2::splat(radius * 2.0));
+            painter.image(art.texture, cap, art.body, Color32::WHITE);
+            let mut pointer = egui::Mesh::with_texture(art.texture);
+            pointer.add_rect_with_uv(cap, art.pointer, Color32::WHITE);
+            // The pointer is drawn pointing up, which is -90 degrees on screen.
+            pointer.rotate(
+                egui::emath::Rot2::from_angle((val_deg + 90.0).to_radians()),
+                center,
+            );
+            painter.add(egui::Shape::mesh(pointer));
+            if resp.hovered() || resp.dragged() {
+                painter.circle_stroke(center, radius + 0.5, Stroke::new(1.2, accent));
+            }
+        } else {
+            // Knob cap body + highlight rim
+            painter.circle_filled(center, radius, palette.knob_body);
+            painter.circle_stroke(
+                center,
+                radius,
+                Stroke::new(
+                    1.5,
+                    if resp.hovered() || resp.dragged() {
+                        accent
+                    } else {
+                        palette.card_border
+                    },
+                ),
+            );
 
-        // Pointer notch
-        let rad = val_deg.to_radians();
-        let dir = Vec2::new(rad.cos(), rad.sin());
-        painter.line_segment(
-            [center + dir * 4.0, center + dir * (radius - 2.5)],
-            Stroke::new(2.4, palette.text_primary),
-        );
+            // Pointer notch
+            let rad = val_deg.to_radians();
+            let dir = Vec2::new(rad.cos(), rad.sin());
+            painter.line_segment(
+                [center + dir * 4.0, center + dir * (radius - 2.5)],
+                Stroke::new(2.4, palette.text_primary),
+            );
+        }
 
         ui.label(
             egui::RichText::new(label)

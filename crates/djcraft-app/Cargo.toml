@@ -26,6 +26,7 @@ tokio.workspace = true
 thiserror.workspace = true
 chrono.workspace = true
 rfd.workspace = true
+image.workspace = true
 
 [features]
 default = ["controller-scripts"]
