@@ -101,7 +101,7 @@ fn default_auto_dj_fade() -> f64 {
     8.0
 }
 fn default_workspace() -> String {
-    "live".to_string()
+    "home".to_string()
 }
 fn default_rec_format() -> String {
     "wav".to_string()

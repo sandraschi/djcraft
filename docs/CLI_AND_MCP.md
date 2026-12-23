@@ -56,7 +56,7 @@ djcraft-cli analyze-dettato "D:\audio\track.mp3" --device cuda --output-dir "D:\
 | `skin` | `battle`, `club`, `midnight`, `carbon`, `pink`, `daylight` | `BattleConsole` |
 | `backdrop` | `solid`, `metal`, `weave`, `sparkle` | `SparkleClub` |
 | `locale` | `en`, `de`, `fr`, `es`, `ja`, `ko`, `zh` | `En` |
-| `workspace` | `live`, `booth-crate`, `crates` | `live` |
+| `workspace` | `home`, `live`, `booth-crate`, `crates` | `home` |
 | `four-deck` (`four_deck_layout`) | `true`/`false`/`on`/`off`/`1`/`0` | `false` |
 | `zoom` (`zoom_factor`) | Float clamped to `0.75..=2.0` | `1.0` |
 | `pitch-range` (`pitch_range_pct`) | `8`, `16`, `50` | `16.0` |

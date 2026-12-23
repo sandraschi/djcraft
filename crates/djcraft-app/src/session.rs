@@ -114,6 +114,11 @@ impl DjCraftApp {
             restored += 1;
         }
         if restored > 0 {
+            // After a crash the decks matter, not the start page.
+            if self.workspace_mode == crate::WorkspaceMode::Home {
+                self.workspace_mode = crate::WorkspaceMode::LiveConsole;
+                self.prev_workspace_mode = crate::WorkspaceMode::LiveConsole;
+            }
             self.status_msg = format!(
                 "DJCraft closed unexpectedly last time: reloading {restored} deck(s), paused at their last positions"
             );
