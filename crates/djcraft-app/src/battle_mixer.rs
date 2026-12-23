@@ -550,15 +550,7 @@ impl super::DjCraftApp {
                     }
                 });
             if let Some(choice) = next_dev {
-                match self.audio_out.set_headphone_device(choice.as_deref()) {
-                    Ok(msg) => {
-                        self.selected_headphone_device = choice;
-                        self.status_msg = msg;
-                    }
-                    Err(e) => {
-                        self.status_msg = format!("Headphone bus error: {e}");
-                    }
-                }
+                self.apply_headphone_device(choice);
             }
             if ui
                 .small_button("Scan")

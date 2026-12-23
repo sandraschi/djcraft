@@ -2,7 +2,6 @@
 //! Full-Window 2-Pane Settings Workspace (`WorkspaceMode::Settings` / `Ctrl+,`)
 //! and Toggleable Crate-Aware Booth Chat Drawer (`Ctrl+L`).
 
-use djcraft_audio::output::AudioOutput;
 use djcraft_audio::{
     list_input_devices, AudioEngine, DeckId, DvsCarrier, DvsInputStream, RecordingFormat,
 };
@@ -366,115 +365,16 @@ impl DjCraftApp {
                                  It should stay at 0 during a set.",
                             );
                             ui.add_space(4.0);
-                            let mut wanted = self.audio_out.output_options().clone();
-                            let current = wanted.clone();
-                            let sample_rate = self.audio_out.sample_rate.max(1) as f64;
-                            let buffer_label = |frames: Option<u32>| match frames {
-                                Some(n) => {
-                                    format!("{n} frames ({:.1} ms)", n as f64 * 1000.0 / sample_rate)
-                                }
-                                None => "Device default".to_string(),
-                            };
-                            ui.horizontal(|ui| {
-                                ui.label("Main Output Device:");
-                                egui::ComboBox::from_id_salt("settings_master_dev")
-                                    .selected_text(
-                                        wanted.device.as_deref().unwrap_or("System default"),
-                                    )
-                                    .width(260.0)
-                                    .show_ui(ui, |ui| {
-                                        ui.selectable_value(
-                                            &mut wanted.device,
-                                            None,
-                                            "System default",
-                                        );
-                                        for dev in self.audio_output_devices.clone() {
-                                            ui.selectable_value(
-                                                &mut wanted.device,
-                                                Some(dev.clone()),
-                                                dev,
-                                            );
-                                        }
-                                    });
-                            });
-                            ui.horizontal(|ui| {
-                                ui.label("Buffer Size:");
-                                egui::ComboBox::from_id_salt("settings_master_buffer")
-                                    .selected_text(buffer_label(wanted.buffer_frames))
-                                    .width(180.0)
-                                    .show_ui(ui, |ui| {
-                                        ui.selectable_value(
-                                            &mut wanted.buffer_frames,
-                                            None,
-                                            buffer_label(None),
-                                        );
-                                        for frames in djcraft_audio::output::BUFFER_FRAME_CHOICES {
-                                            ui.selectable_value(
-                                                &mut wanted.buffer_frames,
-                                                Some(frames),
-                                                buffer_label(Some(frames)),
-                                            );
-                                        }
-                                    })
-                                    .response
-                                    .on_hover_text(
-                                        "Smaller: less delay between a control and the sound, \
-                                         more risk of dropouts. 256 or 512 frames suit most \
-                                         laptops. Raise it if the dropout counter climbs.",
-                                    );
-                            });
-                            if wanted != current {
-                                self.prefs.master_device = wanted.device.clone();
-                                self.prefs.audio_buffer_frames = wanted.buffer_frames;
-                                prefs_changed = true;
-                                self.status_msg = match self.audio_out.reopen_master(wanted) {
-                                    Ok(msg) => msg,
-                                    Err(err) => format!("Audio output error: {err} - retrying"),
-                                };
-                            }
-                            if let Some(note) = self.audio_out.note.as_deref() {
-                                ui.label(format!("Note: {note}"));
-                            }
+                            prefs_changed |= self.master_output_controls(ui);
                             ui.add_space(4.0);
-                            ui.horizontal(|ui| {
-                                ui.label("Headphone PFL Device:");
-                                let hp_lbl = self
-                                    .selected_headphone_device
-                                    .as_deref()
-                                    .unwrap_or("Off / Split Cue");
-                                egui::ComboBox::from_id_salt("settings_hp_dev")
-                                    .selected_text(hp_lbl)
-                                    .width(260.0)
-                                    .show_ui(ui, |ui| {
-                                        if ui
-                                            .selectable_label(
-                                                self.selected_headphone_device.is_none(),
-                                                "Off / Split Cue",
-                                            )
-                                            .clicked()
-                                        {
-                                            self.selected_headphone_device = None;
-                                            let _ = self.audio_out.set_headphone_device(None);
-                                        }
-                                        for dev in self.audio_output_devices.clone() {
-                                            let sel = self.selected_headphone_device.as_deref()
-                                                == Some(dev.as_str());
-                                            if ui.selectable_label(sel, &dev).clicked() {
-                                                match self.audio_out.set_headphone_device(Some(&dev)) {
-                                                    Ok(name) => {
-                                                        self.selected_headphone_device = Some(name);
-                                                    }
-                                                    Err(e) => {
-                                                        self.status_msg = format!("Headphone error: {e}");
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    });
-                                if ui.small_button("Rescan").clicked() {
-                                    self.audio_output_devices = AudioOutput::list_output_devices();
-                                }
-                            });
+                            prefs_changed |= self.headphone_device_control(ui);
+                            if ui
+                                .button("Run setup again...")
+                                .on_hover_text("Sound, controller and music folders, step by step.")
+                                .clicked()
+                            {
+                                self.open_setup();
+                            }
                             prefs_changed |= ui
                                 .checkbox(
                                     &mut self.prefs.auto_gain_enabled,

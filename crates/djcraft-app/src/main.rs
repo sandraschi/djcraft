@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 
+mod audio_controls;
 mod battle_mixer;
 mod crash;
 mod crate_view;
@@ -11,6 +12,7 @@ mod performance_strips;
 mod session;
 mod set_and_rooms;
 mod settings;
+mod setup;
 mod skins;
 mod studio_dock;
 mod theme;
@@ -74,6 +76,12 @@ struct Args {
     /// Start in the full-window 2-pane Settings workspace.
     #[arg(long)]
     settings: bool,
+    /// Start in first-run setup, whether or not it was done before.
+    #[arg(long)]
+    setup: bool,
+    /// With --setup: the step to open (sound, controller, music, ready).
+    #[arg(long)]
+    setup_step: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +128,8 @@ pub(crate) enum WorkspaceMode {
     BoothAndCrate,
     CratesGigPrep,
     Settings,
+    /// First-run setup (sound, controller, music).
+    Setup,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -289,6 +299,21 @@ struct UiPrefs {
     /// Master buffer size in frames; `None` leaves it to the device.
     #[serde(default)]
     audio_buffer_frames: Option<u32>,
+    /// Headphone (pre-listen) output device; `None` is off.
+    #[serde(default)]
+    headphone_device: Option<String>,
+    /// False until first-run setup was finished or skipped.
+    #[serde(default)]
+    setup_done: bool,
+    /// Music folders scanned into `Library/<name>` crates and rescanned at start.
+    #[serde(default)]
+    library_folders: Vec<String>,
+    /// Connect a known controller on its own when it is plugged in.
+    #[serde(default = "default_true")]
+    auto_connect_controller: bool,
+    /// MIDI input port connected last time.
+    #[serde(default)]
+    midi_port: Option<String>,
     /// Keys this struct does not know (set through `djcraft-cli config-set`), kept on save.
     #[serde(flatten)]
     extra: std::collections::BTreeMap<String, serde_json::Value>,
@@ -357,6 +382,11 @@ impl Default for UiPrefs {
             auto_dj_fade_sec: 8.0,
             master_device: None,
             audio_buffer_frames: None,
+            headphone_device: None,
+            setup_done: false,
+            library_folders: Vec::new(),
+            auto_connect_controller: true,
+            midi_port: None,
             extra: std::collections::BTreeMap::new(),
         }
     }
@@ -419,6 +449,7 @@ struct DjCraftApp {
     audio_out: AudioOutput,
     audio_output_devices: Vec<String>,
     selected_headphone_device: Option<String>,
+    setup: setup::SetupState,
     recording_format: RecordingFormat,
     fx_user_presets: Vec<FxPackPreset>,
     fx_save_name: String,
@@ -656,10 +687,16 @@ impl DjCraftApp {
         let app_cfg = djcraft_core::AppConfig::load();
         orch.headphone_split_cue = app_cfg.split_cue;
         let prefs = UiPrefs::load();
-        let audio_out = AudioOutput::start(djcraft_audio::output::OutputOptions {
+        let mut audio_out = AudioOutput::start(djcraft_audio::output::OutputOptions {
             device: prefs.master_device.clone(),
             buffer_frames: prefs.audio_buffer_frames,
         });
+        // Headphones chosen last time; a device that is gone leaves them off.
+        let selected_headphone_device = prefs
+            .headphone_device
+            .clone()
+            .or_else(|| app_cfg.headphone_device.clone())
+            .filter(|dev| audio_out.set_headphone_device(Some(dev)).is_ok());
         let audio_output_devices = AudioOutput::list_output_devices();
         let crate_store = CrateStore::open_default().ok();
         if let Some(ref store) = crate_store {
@@ -717,7 +754,8 @@ impl DjCraftApp {
 
             audio_out,
             audio_output_devices,
-            selected_headphone_device: app_cfg.headphone_device.clone(),
+            selected_headphone_device,
+            setup: setup::SetupState::default(),
             recording_format: if app_cfg.recording_format == "flac" {
                 RecordingFormat::Flac
             } else {
@@ -3147,6 +3185,8 @@ impl eframe::App for DjCraftApp {
             self.status_msg = msg;
         }
         self.poll_pending_loads(ui.ctx());
+        self.poll_library_jobs();
+        self.tick_controller_hotplug();
         self.tick_session_autosave();
         self.poll_live_ipc();
         self.tick_set_automation();
@@ -4198,6 +4238,7 @@ impl eframe::App for DjCraftApp {
                                 tl_for(self.locale.code(), "CRATES & GIG PREP")
                             }
                             WorkspaceMode::Settings => "SETTINGS",
+                            WorkspaceMode::Setup => "SETUP",
                         };
                         egui::ComboBox::from_id_salt("top_workspace_mode")
                             .selected_text(mode_lbl)
@@ -4488,6 +4529,13 @@ impl eframe::App for DjCraftApp {
                     self.render_collapsible_sampler_strip(ui, &palette);
                 }
             });
+        }
+
+        if self.workspace_mode == WorkspaceMode::Setup {
+            self.render_setup_workspace(ui, &palette);
+            self.sync_audio_and_repaint(&ctx);
+            self.maybe_capture_screenshot(&ctx);
+            return;
         }
 
         // Full-Window 2-Pane SETTINGS Workspace (Ctrl+,)
@@ -4813,6 +4861,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.screenshot_out = args.screenshot;
     if app.screenshot_out.is_none() {
         app.restore_crashed_session();
+        app.sync_library_folders_on_start();
+        if !app.prefs.setup_done {
+            app.open_setup();
+        }
+    }
+    if args.setup {
+        app.open_setup();
+        app.setup.step = setup::SetupStep::from_arg(args.setup_step.as_deref());
     }
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

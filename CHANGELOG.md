@@ -4,6 +4,12 @@ All notable changes to DJCraft are documented in this file.
 
 ## Unreleased
 
+- feat(app): first-run setup workspace - sound output and headphones, controller, music folders, and import from Serato, VirtualDJ, rekordbox XML and Traktor libraries found on the computer. Opens on first start, with `--setup`, or from `Settings -> Audio -> Run setup again`
+- feat(app): controller hot-plug - a known controller (or the one used last time) connects on its own when plugged in, and an unplugged one is reported
+- feat(app,core): music folders are saved, scanned on a worker thread into `Library/<folder>` crates, and rescanned for new files at every start (`CrateStore::sync_audio_folder`)
+- feat(core): `dj_apps` module detects other DJ applications' libraries and imports the readable ones
+- fix(app): the headphone device chosen in the GUI is saved and reopened at the next start; the picker showed a status sentence instead of the device name after a change
+- fix(app): a `--screenshot` run no longer writes the session file or connects a controller
 - feat(app): crash log. A panic on any thread writes message, location and backtrace to `%LOCALAPPDATA%\djcraft\crash\`; the next start names the log in the status bar
 - feat(audio): the master and headphone streams reopen by themselves after the device is unplugged, the driver resets or no device was present at start (retry every 2 s, decks keep their state)
 - feat(audio): dropout counter (`Settings -> Audio`); the audio callback waits briefly for the mix lock instead of dropping the buffer, survives a poisoned lock and a panic inside the callback, and no longer allocates per buffer

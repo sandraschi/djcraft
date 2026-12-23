@@ -129,6 +129,10 @@ impl DjCraftApp {
     /// Call once per UI frame. Does not save while decks are still being restored, so a second
     /// crash during the reload does not lose the positions.
     pub(crate) fn tick_session_autosave(&mut self) {
+        // A screenshot run must not overwrite the snapshot of a real session.
+        if self.screenshot_out.is_some() {
+            return;
+        }
         if self.session_saved_at.elapsed() < AUTOSAVE_EVERY || !self.pending_loads.is_empty() {
             return;
         }
@@ -142,6 +146,9 @@ impl DjCraftApp {
 
     /// Call on normal shutdown.
     pub(crate) fn mark_session_clean(&self) {
+        if self.screenshot_out.is_some() {
+            return;
+        }
         write_snapshot(&self.session_snapshot(true));
     }
 }
