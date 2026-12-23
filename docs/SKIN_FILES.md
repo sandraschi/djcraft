@@ -64,6 +64,42 @@ the exact values of the skin it was saved from.
 | `card_decoration` | Optional: `Clean`, `DropShadow`, `NeonGlow`, `OrnateDoubleBorder`, `LcarsBracket` |
 | `backdrop` | Optional: a backdrop of the `BG` list, e.g. `Solid`, `SparkleClub` |
 
+## Skins with images
+
+A skin can paint controls from an image. So far this covers the rotary knobs; every other
+control keeps its painted shapes. The plan for the rest is in
+[BITMAP_SKINS_PLAN.md](BITMAP_SKINS_PLAN.md).
+
+Such a skin is a folder instead of a single file:
+
+```
+%LOCALAPPDATA%\djcraft\skins\my-skin\
+    skin.json     as above, with "djcraft_skin": 2 and an "art" entry
+    atlas.png     one PNG that holds all the graphics
+```
+
+```json
+"art": {
+  "knob": { "body": [0, 0, 128, 128], "pointer": [128, 0, 128, 128] }
+}
+```
+
+- A region is `[x, y, width, height]` in pixels of `atlas.png`.
+- `body` is the knob cap. It stays still.
+- `pointer` is the mark that shows the value, drawn pointing straight up on a clear
+  background. DJCraft turns it around the centre of the region.
+- Both are fitted to the knob cap (34 points across at 100%), so use square regions of the
+  same size. 128 pixels stays sharp up to about 375% (zoom times screen scale).
+- The coloured value arc around the knob is still painted by DJCraft, in the colour of the
+  deck.
+
+To get a working example, press **Add the sample skin with images** in Settings (or start
+with `djcraft --sample-skin`). It writes the folder `sample-steel-knobs` with a knob image
+that DJCraft draws itself. Replace `atlas.png` with your own art and press **Reload**.
+
+Extra checks for these skins: `art` needs format 2 and a folder; `atlas.png` must be a PNG
+of at most 4096 x 4096 pixels and 16 MB; every region must lie inside the image.
+
 ## Checks on load
 
 A file is not loaded, and Settings says why, when:
