@@ -1098,6 +1098,7 @@ dependencies = [
  "craft-i18n",
  "craft-i18n-build",
  "djcraft-audio",
+ "flate2",
  "id3",
  "log",
  "midir",

@@ -9,6 +9,7 @@
 //! analysed or the user set, and imported cues are written only for tracks that have none, so
 //! running the same import twice changes nothing.
 
+pub mod engine;
 pub mod mixxx;
 pub mod serato_db;
 pub mod vdj_db;
@@ -111,7 +112,7 @@ impl ImportOutcome {
 }
 
 /// Formats [`read_library`] understands.
-pub const LIBRARY_FORMATS: [&str; 3] = ["mixxx", "vdj-db", "serato-db"];
+pub const LIBRARY_FORMATS: [&str; 4] = ["mixxx", "vdj-db", "serato-db", "engine"];
 
 /// Reads another application's library. `path` is the database file (or, for `engine`, the
 /// `Engine Library` folder).
@@ -120,6 +121,7 @@ pub fn read_library(format: &str, path: &Path) -> Result<ImportedLibrary, DjErro
         "mixxx" => mixxx::read_mixxx_library(path),
         "vdj-db" => vdj_db::read_vdj_database(path),
         "serato-db" => serato_db::read_serato_database(path),
+        "engine" => engine::read_engine_library(path),
         other => Err(DjError::Deck(format!(
             "Unknown library format '{other}'. Expected one of: {}",
             LIBRARY_FORMATS.join(", ")
