@@ -11,8 +11,9 @@ controls and lists the LEDs, and usually a JavaScript file that does the harder 
 wheels, shift layers, pad modes and LED logic. DJCraft can run both.
 
 - The plain bindings and LED outputs of the XML file work in every build.
-- The JavaScript part needs a build with the `controller-scripts` feature (see "Building").
-  A build without it loads the mapping, says so in the report, and runs the plain part only.
+- The JavaScript part is in the normal build of the application and of `djcraft-cli` (the
+  `controller-scripts` feature, on by default since 2026-12-23). A build made without it
+  (see "Building") loads the mapping, says so in the report, and runs the plain part only.
 
 While a mapping is loaded it handles the connected controller instead of the built-in profile.
 Unloading it switches its LEDs off and returns to the built-in profile.
@@ -50,11 +51,14 @@ files plus those helper files into one folder.
 ## Building
 
 ```
-cargo build --release -p djcraft-app --features controller-scripts
+cargo build --release -p djcraft-app
 ```
 
-The feature adds the `boa_engine` JavaScript engine (pure Rust). It is off by default; the
-CI task (`cargo run -p xtask -- ci`) lints and tests it in addition to the default build.
+The `controller-scripts` feature of `djcraft-app` is on by default and adds the `boa_engine`
+JavaScript engine (pure Rust). To build without it, add `--no-default-features`. In the
+`djcraft-core` library the feature stays off unless asked for, so `djcraft-mcp` does not carry
+the engine. The CI task (`cargo run -p xtask -- ci`) lints and tests both variants of the
+library.
 
 ## Safety
 

@@ -28,5 +28,6 @@ chrono.workspace = true
 rfd.workspace = true
 
 [features]
+default = ["controller-scripts"]
 # Runs the JavaScript part of Mixxx controller mappings (jog wheels, shift layers, LEDs).
 controller-scripts = ["djcraft-core/controller-scripts"]
