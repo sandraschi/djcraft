@@ -4,6 +4,7 @@ All notable changes to DJCraft are documented in this file.
 
 ## Unreleased
 
+- feat(core,cli,mcp): import rekordbox device exports (the USB stick or SD card prepared for club players): tracks, playlist tree, beatgrid anchor, hot cues and memory cues from `PIONEER/rekordbox/export.pdb` and the analysis files. Format `rekordbox-usb`; setup finds such drives. Checked against public sample exports; cue reading has fixture tests only.
 - feat(core,app,cli,mcp): whole-library import with tempo, key, rating, hot cues and playlists from the Mixxx database, VirtualDJ `database.xml`, Serato `database V2` and Engine DJ (`Database2/m.db`). Imports only fill empty fields, never overwrite, and can be previewed first. Setup finds the databases (including the per-drive VirtualDJ ones) and offers Preview and Import; `djcraft-cli library-import`; MCP `djcraft_crate_import` takes the new formats and `dry_run`. Serato and Engine DJ readers are tested with fixtures only.
 - feat(app): first-run setup workspace - sound output and headphones, controller, music folders, and import from Serato, VirtualDJ, rekordbox XML and Traktor libraries found on the computer. Opens on first start, with `--setup`, or from `Settings -> Audio -> Run setup again`
 - feat(app): controller hot-plug - a known controller (or the one used last time) connects on its own when plugged in, and an unplugged one is reported

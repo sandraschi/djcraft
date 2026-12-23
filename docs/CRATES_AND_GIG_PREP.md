@@ -55,13 +55,14 @@ decks), the beatgrid anchor and the playlists (`crates/djcraft-core/src/library_
 | **VirtualDJ** | `vdj-db` | `database.xml` (one per drive, in `<drive>:\VirtualDJ`) | a real library |
 | **Serato DJ** | `serato-db` | `_Serato_\database V2` | fixtures only |
 | **Engine DJ 2+** | `engine` | the `Engine Library` folder | fixtures only |
+| **rekordbox device export** | `rekordbox-usb` | the drive, or `PIONEER\rekordbox\export.pdb` | public sample exports (cues: fixtures only) |
 
 Rules: the other application's files are opened read-only. An import only fills fields that are
 empty in DJCraft and only adds cues to tracks that have none, so it never overwrites your own
 analysis and can be repeated. Tracks land under `Imported/<source>/...`. `--dry-run` reports
 what would change without writing. First-run setup (Music step) finds these databases and offers
 Preview and Import. Serato keeps hot cues in the audio files; they are read from the tags after
-the database import. Not imported: loops, Engine Prime 1.x libraries, rekordbox device exports.
+the database import. A rekordbox device export is the stick or card prepared for club players; its memory cues go to the pads the hot cues leave free. Not imported: loops (a rekordbox loop becomes a cue at its start), Engine Prime 1.x libraries, the encrypted rekordbox databases (`master.db`, `exportLibrary.db`).
 
 ```powershell
 djcraft-cli library-import --format mixxx "$env:LOCALAPPDATA\Mixxx\mixxxdb.sqlite" --dry-run

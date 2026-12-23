@@ -1,6 +1,6 @@
 # Import Depth Plan (2026-12-23)
 
-Status (2026-12-23): phases 0-4 and the wiring of phase 6 are done. Phases 1 and 2 were checked against real libraries; phases 3 and 4 have fixture tests only. Phases 5 and 7 are not started. Closes `docs/gaps.md` item 8 when complete.
+Status (2026-12-23): phases 0-4 and the wiring of phase 6 are done. Phases 1 and 2 were checked against real libraries; phases 3 and 4 have fixture tests only. Phase 5 is done with an own reader (decision below), checked against public sample exports; its cue reading has fixture tests only. Phase 7 is not started. Closes `docs/gaps.md` item 8 when complete.
 
 ## Goal
 
@@ -128,6 +128,11 @@ Tests: merge rule, repeat import, dry run, cue slots, schema migration on an old
   key extracted from the application. The supported route stays the XML export.
 - Verify: fixture built in the test; a public sample export for a local check, not committed.
   Marked "not tested with a real USB stick" until one is tried.
+- Decision (2026-12-23): own reader, `library_import/rekordbox_pdb.rs` and `rekordbox_anlz.rs`,
+  written from the public format description of the Deep Symmetry crate-digger project; no
+  `rekordcrate` dependency. Memory cues take the pads the hot cues leave free; loops become a
+  cue at the loop start. Checked against the sample exports in the rekordcrate repository
+  (2 demo tracks; a 3,886-track library with 94 playlists), which contain no cue points.
 
 ## Phase 6 - wiring, in the same commit as each source
 
