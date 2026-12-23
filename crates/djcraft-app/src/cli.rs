@@ -160,6 +160,13 @@ enum Commands {
     MidiImportXml { path: String },
     /// List active MIDI mapping rules
     MidiRules,
+    /// Print the figures of the Home workspace as JSON: library size, analysis coverage, tempo
+    /// and key spread, sets played
+    LibraryStats {
+        /// Read this DJCraft library file instead of the default one
+        #[arg(long)]
+        db: Option<String>,
+    },
     /// Load a Mixxx controller mapping (.midi.xml), operate every control once without the
     /// controller and report script errors and controls DJCraft has no counterpart for
     ControllerCheck {
@@ -759,6 +766,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "report": session.report(),
                 }))?
             );
+        }
+        Commands::LibraryStats { db } => {
+            let store = match db {
+                Some(db) => CrateStore::open(Path::new(&db))?,
+                None => CrateStore::open_default()?,
+            };
+            let started = std::time::Instant::now();
+            let stats = store.library_stats()?;
+            eprintln!(
+                "counted in {:.1} ms",
+                started.elapsed().as_secs_f64() * 1000.0
+            );
+            println!("{}", serde_json::to_string_pretty(&stats)?);
         }
         Commands::MidiRules => {
             let mgr = MidiControllerManager::new();

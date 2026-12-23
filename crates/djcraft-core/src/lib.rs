@@ -15,6 +15,7 @@ pub mod i18n_craft;
 pub mod id3_cues;
 pub mod ipc;
 pub mod library_import;
+pub mod library_stats;
 pub mod lighting;
 pub mod link;
 pub mod midi;
@@ -56,6 +57,7 @@ pub use library_import::{
     read_library, ImportOptions, ImportOutcome, ImportedCue, ImportedLibrary, ImportedPlaylist,
     ImportedTrack, LIBRARY_FORMATS,
 };
+pub use library_stats::{LastSet, LibraryStats, StatsTrack};
 pub use lighting::{
     encode_artnet_dmx, encode_sacn_e131, FixtureKind, LightingEngine, LightingProtocol,
     LightingSceneMode, PatchedFixture,

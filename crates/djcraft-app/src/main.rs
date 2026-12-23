@@ -8,6 +8,7 @@ mod crash;
 mod crate_view;
 mod docks;
 mod fx_rack;
+mod home;
 mod lighting_dock;
 mod performance_strips;
 mod session;
@@ -74,6 +75,9 @@ struct Args {
     /// Start in Booth + Crate split workspace (center vertical waveforms, small platters, hideable FX/Sampler/Video strip, lower crate browser).
     #[arg(long)]
     booth_crate: bool,
+    /// Start in the Home workspace (readiness, library figures, sets played).
+    #[arg(long)]
+    home: bool,
     /// Start in the full-window 2-pane Settings workspace.
     #[arg(long)]
     settings: bool,
@@ -125,6 +129,8 @@ impl HelpTab {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WorkspaceMode {
+    /// Dashboard: what is ready, library figures, sets played.
+    Home,
     LiveConsole,
     BoothAndCrate,
     CratesGigPrep,
@@ -478,6 +484,7 @@ struct DjCraftApp {
     controller_mapping: Option<controller_mapping::ControllerMapping>,
     /// Library row the controller's browse knob points at.
     controller_cursor: usize,
+    home: home::HomeState,
 
     // Persistent SQLite Crate & Subcrate Library
     crate_store: Option<CrateStore>,
@@ -746,6 +753,7 @@ impl DjCraftApp {
 
             prefs,
             workspace_mode: match app_cfg.workspace.as_str() {
+                "home" => WorkspaceMode::Home,
                 "booth-crate" => WorkspaceMode::BoothAndCrate,
                 "crates" => WorkspaceMode::CratesGigPrep,
                 "settings" => WorkspaceMode::Settings,
@@ -788,6 +796,7 @@ impl DjCraftApp {
             midi_ports,
             controller_mapping: None,
             controller_cursor: 0,
+            home: home::HomeState::default(),
 
             crate_store,
             crate_nodes: Vec::new(),
@@ -3852,6 +3861,7 @@ impl eframe::App for DjCraftApp {
                 let r = ui.menu_button("View", |ui| {
                     ui.menu_button("Workspace", |ui| {
                         for (mode, lbl) in [
+                            (WorkspaceMode::Home, "HOME"),
                             (
                                 WorkspaceMode::LiveConsole,
                                 tl_for(self.locale.code(), "LIVE CONSOLE"),
@@ -4242,6 +4252,7 @@ impl eframe::App for DjCraftApp {
                         ui.strong(egui::RichText::new("DJCraft Pro").color(palette.deck_a));
                         ui.separator();
                         let mode_lbl = match self.workspace_mode {
+                            WorkspaceMode::Home => "HOME",
                             WorkspaceMode::LiveConsole => {
                                 tl_for(self.locale.code(), "LIVE CONSOLE")
                             }
@@ -4256,6 +4267,11 @@ impl eframe::App for DjCraftApp {
                             .selected_text(mode_lbl)
                             .width(135.0)
                             .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut self.workspace_mode,
+                                    WorkspaceMode::Home,
+                                    "HOME",
+                                );
                                 ui.selectable_value(
                                     &mut self.workspace_mode,
                                     WorkspaceMode::LiveConsole,
@@ -4541,6 +4557,13 @@ impl eframe::App for DjCraftApp {
                     self.render_collapsible_sampler_strip(ui, &palette);
                 }
             });
+        }
+
+        if self.workspace_mode == WorkspaceMode::Home {
+            self.render_home_workspace(ui, &palette);
+            self.sync_audio_and_repaint(&ctx);
+            self.maybe_capture_screenshot(&ctx);
+            return;
         }
 
         if self.workspace_mode == WorkspaceMode::Setup {
@@ -4869,6 +4892,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if args.settings {
         app.workspace_mode = WorkspaceMode::Settings;
+    }
+    if args.home {
+        app.workspace_mode = WorkspaceMode::Home;
+        app.prev_workspace_mode = WorkspaceMode::Home;
     }
     app.screenshot_out = args.screenshot;
     if app.screenshot_out.is_none() {

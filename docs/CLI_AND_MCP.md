@@ -10,6 +10,7 @@ GUI (`djcraft.exe`), CLI (`djcraft-cli.exe`), and MCP (`djcraft-mcp.exe`) all sh
 
 ```powershell
 djcraft.exe --smoke                    # Headless smoke verification and exit
+djcraft.exe --home                     # Launch in the HOME workspace (readiness, library figures, sets played)
 djcraft.exe --booth-crate              # Launch directly in BOOTH + CRATE split view
 djcraft.exe --crates                   # Launch directly in CRATES & GIG PREP view
 djcraft.exe --four-deck                # Launch in 4-deck stacked layout
@@ -103,6 +104,7 @@ djcraft-cli link-probe --bpm 128 --ms 600
 | `midi-profile` | `<profile>` | Activate a built-in profile: `reloop-ready`, `rane-12`, `rane-72`, `ddj-flx4`, `hercules`, `denon`, `numark`, `xone-k2`, `custom` |
 | `midi-import-xml` | `<path>` | Import a local VirtualDJ or Mixxx MIDI `.xml` mapper into `midi_learn.json` |
 | `controller-check` | `<path> [--scripts <folder>]` | Load a Mixxx controller mapping (`.midi.xml`), operate every control once without the controller and report script errors and unsupported controls (see `CONTROLLER_MAPPINGS.md`) |
+| `library-stats` | `[--db <file>]` | Print the figures of the Home workspace as JSON: tracks, playing time, tempo, key and hot cue coverage, tempo and key spread, genres, last added, most played, sets played |
 | `midi-rules` | - | Print active MIDI mapping rules (CC/Note -> `MidiTargetAction`) |
 
 ```powershell

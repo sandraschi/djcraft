@@ -165,8 +165,12 @@ impl DjCraftApp {
     fn finish_setup(&mut self) {
         self.prefs.setup_done = true;
         self.prefs.save();
-        self.workspace_mode = self.prev_workspace_mode;
-        self.status_msg = "Setup finished. Run it again from Settings -> Audio.".to_string();
+        // Home shows what the setup just did: devices, controller and the library.
+        self.workspace_mode = WorkspaceMode::Home;
+        self.prev_workspace_mode = WorkspaceMode::Home;
+        self.home.invalidate();
+        self.status_msg =
+            "Setup finished. Run it again from Home or Settings -> Audio.".to_string();
     }
 
     /// Scans `folder` into its `Library/<name>` crate on a worker thread.

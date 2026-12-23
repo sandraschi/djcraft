@@ -246,13 +246,14 @@ impl AppConfig {
             }
             "workspace" => {
                 self.workspace = match value.trim().to_lowercase().as_str() {
+                    "home" => "home",
                     "live" | "liveconsole" => "live",
                     "booth-crate" | "booth" | "boothandcrate" => "booth-crate",
                     "crates" | "cratesgigprep" => "crates",
                     _ => {
                         return Err(format!(
-                            "Unknown workspace '{value}' (expected: live, booth-crate, crates)"
-                        ))
+                        "Unknown workspace '{value}' (expected: home, live, booth-crate, crates)"
+                    ))
                     }
                 }
                 .to_string();
