@@ -23,6 +23,7 @@ pub(crate) enum SettingsTab {
     Appearance,
     Layouts,
     Audio,
+    Stems,
     DecksAndBeatgrid,
     MidiAndDvs,
     AutoDjAndRecording,
@@ -30,10 +31,11 @@ pub(crate) enum SettingsTab {
 }
 
 impl SettingsTab {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Appearance,
         Self::Layouts,
         Self::Audio,
+        Self::Stems,
         Self::DecksAndBeatgrid,
         Self::MidiAndDvs,
         Self::AutoDjAndRecording,
@@ -45,6 +47,7 @@ impl SettingsTab {
             Self::Appearance => "Appearance & Skins",
             Self::Layouts => "Booth Layouts",
             Self::Audio => "Audio & Headphone Cue",
+            Self::Stems => "Stems & Models (GPU)",
             Self::DecksAndBeatgrid => "Decks & Beatgrid",
             Self::MidiAndDvs => "MIDI & DVS Timecode",
             Self::AutoDjAndRecording => "Auto-DJ & Recording",
@@ -597,6 +600,108 @@ impl DjCraftApp {
                                     .map(|p| p.display().to_string())
                                     .unwrap_or_default()
                             ));
+                        });
+                    }
+
+                    SettingsTab::Stems => {
+                        let st = djcraft_stems::ops::models_status();
+                        let installed = st
+                            .get("installed")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        let dml_safe = st
+                            .get("directml_safe")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        let pack = st
+                            .get("pack")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("not installed");
+                        let note = st.get("note").and_then(|v| v.as_str()).unwrap_or("");
+                        let dir = st
+                            .get("models_dir")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        let dl_url = st
+                            .get("download")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("https://github.com/sandraschi/djcraft/releases/tag/models-v2");
+                        theme::card_frame(ui, palette, |ui| {
+                            ui.heading("Native Rust 4-Stem Separation (DirectML GPU / CPU)");
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "Status: {} | Pack: {} | DirectML GPU: {}",
+                                    if installed { "INSTALLED" } else { "MISSING" },
+                                    pack,
+                                    if dml_safe { "READY" } else { "CPU FALLBACK" }
+                                ))
+                                .strong()
+                                .color(if installed && dml_safe {
+                                    palette.deck_c
+                                } else {
+                                    egui::Color32::from_rgb(245, 158, 11)
+                                }),
+                            );
+                            if !note.is_empty() {
+                                ui.label(
+                                    egui::RichText::new(note)
+                                        .small()
+                                        .color(palette.text_secondary),
+                                );
+                            }
+                            ui.label(
+                                egui::RichText::new(format!("Models folder: {dir}"))
+                                    .monospace()
+                                    .small()
+                                    .color(palette.text_secondary),
+                            );
+                            ui.add_space(6.0);
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.button("Install Model Pack from Folder...").clicked() {
+                                    if let Some(src) = rfd::FileDialog::new().pick_folder() {
+                                        match djcraft_stems::ops::install_model_pack_from_dir(&src)
+                                        {
+                                            Ok(n) => {
+                                                self.status_msg = format!(
+                                                    "Installed {n} stem model file(s) from {}",
+                                                    src.display()
+                                                );
+                                            }
+                                            Err(e) => {
+                                                self.status_msg =
+                                                    format!("Model pack install failed: {e}");
+                                            }
+                                        }
+                                    }
+                                }
+                                if ui.button("Open models-v2 Download Page").clicked() {
+                                    ui.ctx().open_url(egui::OpenUrl::new_tab(dl_url));
+                                }
+                            });
+                            if let Some(files) = st.get("files").and_then(|v| v.as_array()) {
+                                if !files.is_empty() {
+                                    ui.add_space(6.0);
+                                    ui.separator();
+                                    ui.strong("Installed Files:");
+                                    for f in files {
+                                        let name = f
+                                            .get("file")
+                                            .and_then(|v| v.as_str())
+                                            .unwrap_or("?");
+                                        let mb = f
+                                            .get("bytes")
+                                            .and_then(|v| v.as_u64())
+                                            .unwrap_or(0)
+                                            as f64
+                                            / (1024.0 * 1024.0);
+                                        ui.label(
+                                            egui::RichText::new(format!("  {name}  ({mb:.1} MB)"))
+                                                .monospace()
+                                                .small(),
+                                        );
+                                    }
+                                }
+                            }
                         });
                     }
 

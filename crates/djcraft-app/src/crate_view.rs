@@ -12,11 +12,21 @@ use std::path::Path;
 
 use djcraft_audio::dsp::has_sidecar_stems;
 use djcraft_audio::DeckId;
-use djcraft_core::{CrateNode, CrateQuery, CrateSortField, CrateTrack};
+use djcraft_core::{
+    CrateNode, CrateQuery, CrateSortField, CrateTrack, DuplicateGroup, SetHistoryEntry,
+};
 use egui::{Color32, CornerRadius, Sense, Stroke, StrokeKind};
 
 use crate::skins::SkinPalette;
 use crate::theme;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CrateSubView {
+    #[default]
+    Tracks,
+    Duplicates,
+    SetlistHistory,
+}
 
 #[derive(Debug, Default)]
 pub struct CrateUiState {
@@ -27,6 +37,9 @@ pub struct CrateUiState {
     pub bpm_min_text: String,
     pub bpm_max_text: String,
     pub harmonic_deck_a: bool,
+    pub sub_view: CrateSubView,
+    pub duplicate_groups: Vec<DuplicateGroup>,
+    pub setlist_entries: Vec<SetHistoryEntry>,
 }
 
 pub enum CrateAction {
@@ -88,6 +101,9 @@ pub enum CrateAction {
     AnalyzeDettato {
         track_id: i64,
     },
+    FindDuplicates,
+    RefreshSetlist,
+    ExportSetlistDialog,
     QueryChanged,
 }
 
@@ -137,25 +153,148 @@ pub fn render_gig_prep_workspace(
             if ui
                 .add_enabled(
                     query.crate_id.is_some(),
-                    egui::Button::new("Batch Stem Crate"),
+                    egui::Button::new("Batch Stem Crate (GPU)"),
                 )
-                .on_hover_text("Separate stems into transparent .djcraft-stems/ beside each file")
+                .on_hover_text(
+                    "Separate stems natively via DirectML GPU / CPU into FLAC stem cache",
+                )
                 .clicked()
             {
                 actions.push(CrateAction::BatchStemActiveCrate);
             }
-            if ui.button("Batch Stem Folder...").clicked() {
+            if ui.button("Batch Stem Folder (GPU)...").clicked() {
                 actions.push(CrateAction::BatchStemFolderDialog);
+            }
+            ui.separator();
+            if ui
+                .selectable_label(ui_state.sub_view == CrateSubView::Tracks, "Tracks")
+                .clicked()
+            {
+                ui_state.sub_view = CrateSubView::Tracks;
+            }
+            if ui
+                .selectable_label(
+                    ui_state.sub_view == CrateSubView::Duplicates,
+                    format!("Duplicates ({})", ui_state.duplicate_groups.len()),
+                )
+                .clicked()
+            {
+                ui_state.sub_view = CrateSubView::Duplicates;
+                actions.push(CrateAction::FindDuplicates);
+            }
+            if ui
+                .selectable_label(
+                    ui_state.sub_view == CrateSubView::SetlistHistory,
+                    format!("Setlist ({})", ui_state.setlist_entries.len()),
+                )
+                .clicked()
+            {
+                ui_state.sub_view = CrateSubView::SetlistHistory;
+                actions.push(CrateAction::RefreshSetlist);
             }
         });
     });
 
     ui.add_space(6.0);
 
-    let mut two_pane_actions = render_crate_two_pane_browser(
-        ui, palette, ui_state, query, nodes, tracks, deck_a_key, false,
-    );
-    actions.append(&mut two_pane_actions);
+    match ui_state.sub_view {
+        CrateSubView::Tracks => {
+            let mut two_pane_actions = render_crate_two_pane_browser(
+                ui, palette, ui_state, query, nodes, tracks, deck_a_key, false,
+            );
+            actions.append(&mut two_pane_actions);
+        }
+        CrateSubView::Duplicates => {
+            theme::card_frame(ui, palette, |ui| {
+                ui.horizontal(|ui| {
+                    ui.strong("Duplicate Track Finder (normalized artist + title)");
+                    if ui.small_button("Rescan").clicked() {
+                        actions.push(CrateAction::FindDuplicates);
+                    }
+                });
+                ui.separator();
+                if ui_state.duplicate_groups.is_empty() {
+                    ui.label(
+                        egui::RichText::new("No duplicate tracks detected in your library.")
+                            .color(palette.text_secondary),
+                    );
+                } else {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        for grp in &ui_state.duplicate_groups {
+                            ui.strong(
+                                egui::RichText::new(format!(
+                                    "{} ({} copies)",
+                                    grp.reason,
+                                    grp.tracks.len()
+                                ))
+                                .color(egui::Color32::from_rgb(245, 158, 11)),
+                            );
+                            for t in &grp.tracks {
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "  {} - {} | {:.1} BPM | {} | {}",
+                                            t.artist, t.title, t.bpm, t.musical_key, t.path
+                                        ))
+                                        .monospace()
+                                        .small(),
+                                    );
+                                    if ui.small_button("Delete").clicked() {
+                                        actions.push(CrateAction::DeleteTrack { track_id: t.id });
+                                    }
+                                });
+                            }
+                            ui.add_space(4.0);
+                        }
+                    });
+                }
+            });
+        }
+        CrateSubView::SetlistHistory => {
+            theme::card_frame(ui, palette, |ui| {
+                ui.horizontal(|ui| {
+                    ui.strong("Live Setlist History (auto-logged on deck load)");
+                    if ui.small_button("Refresh").clicked() {
+                        actions.push(CrateAction::RefreshSetlist);
+                    }
+                    if ui.small_button("Export (.txt / .cue / .csv)...").clicked() {
+                        actions.push(CrateAction::ExportSetlistDialog);
+                    }
+                });
+                ui.separator();
+                if ui_state.setlist_entries.is_empty() {
+                    ui.label(
+                        egui::RichText::new(
+                            "No tracks logged yet. Load a track onto Deck A-D to log it.",
+                        )
+                        .color(palette.text_secondary),
+                    );
+                } else {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        for (i, e) in ui_state.setlist_entries.iter().enumerate() {
+                            let mins = (e.played_at_sec.max(0.0) as u64) / 60;
+                            let secs = (e.played_at_sec.max(0.0) as u64) % 60;
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{:02}. [{:02}:{:02}] {} | {} - {} ({:.1} BPM | {})",
+                                    i + 1,
+                                    mins,
+                                    secs,
+                                    e.deck,
+                                    e.artist,
+                                    e.title,
+                                    e.bpm,
+                                    e.musical_key
+                                ))
+                                .monospace()
+                                .small(),
+                            );
+                        }
+                    });
+                }
+            });
+        }
+    }
     actions
 }
 

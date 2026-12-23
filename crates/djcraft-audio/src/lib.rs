@@ -19,8 +19,8 @@ mod storytold;
 pub mod studio;
 
 pub use analysis::{
-    analyze_track_full, detect_musical_key, detect_phrases, KeyAnalysis, PhraseKind, PhraseSegment,
-    TrackAnalysis,
+    analyze_track_full, compute_energy_1_to_10, detect_musical_key, detect_phrases,
+    generate_auto_cues, AutoCuePoint, KeyAnalysis, PhraseKind, PhraseSegment, TrackAnalysis,
 };
 
 pub use dvs::{list_input_devices, DvsCarrier, DvsDecoder, DvsInputStream, DvsTelemetry};

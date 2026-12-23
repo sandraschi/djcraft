@@ -57,12 +57,23 @@ pub struct PhraseSegment {
     pub energy: f32,
 }
 
+/// Automatically placed structural hot cue (slots `0..8`: Start, Mix In, Build, Drop, Break, Mix Out).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AutoCuePoint {
+    pub slot: usize,
+    pub time_sec: f64,
+    pub label: String,
+    pub color: [u8; 3],
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrackAnalysis {
     pub beatgrid: BeatgridInfo,
     pub key: KeyAnalysis,
     pub phrases: Vec<PhraseSegment>,
     pub auto_gain_linear: f64,
+    pub energy_1_to_10: u8,
+    pub auto_cues: Vec<AutoCuePoint>,
 }
 
 // Krumhansl-Schmuckler pitch-class key profiles (C, C#, D, D#, E, F, F#, G, G#, A, A#, B)
@@ -323,17 +334,120 @@ pub fn detect_phrases(audio: &DecodedAudio, bpm: f64, first_beat_sec: f64) -> Ve
     segments
 }
 
-/// Run full offline/load-time track analysis (Beatgrid + Camelot Key + Phrases + LUFS Auto-Gain).
+/// Compute a club energy rating (`1..=10`) from integrated RMS loudness and transient flux.
+pub fn compute_energy_1_to_10(audio: &DecodedAudio) -> u8 {
+    let n = audio.len_frames();
+    if n < 256 {
+        return 1;
+    }
+    let stride = (n / 16_384).max(1);
+    let mut sum_sq = 0.0_f64;
+    let mut flux = 0.0_f64;
+    let mut prev = 0.0_f64;
+    let mut count = 0usize;
+    let mut i = 0usize;
+    while i < n {
+        let m = 0.5 * f64::from(audio.left[i] + audio.right[i]);
+        sum_sq += m * m;
+        flux += (m.abs() - prev).abs();
+        prev = m.abs();
+        count += 1;
+        i += stride;
+    }
+    let rms = (sum_sq / count.max(1) as f64).sqrt();
+    let mean_flux = flux / count.max(1) as f64;
+    // Map typical club mastering RMS (0.04..0.38) + transient density to 1..=10
+    let rms_norm = ((rms - 0.03) / 0.32).clamp(0.0, 1.0);
+    let flux_norm = (mean_flux / 0.18).clamp(0.0, 1.0);
+    let score = (rms_norm * 0.72 + flux_norm * 0.28) * 9.0 + 1.0;
+    score.round().clamp(1.0, 10.0) as u8
+}
+
+/// Generate up to 8 non-destructive structural Auto-Cues (`Start`, `Mix In`, `Build`, `Drop`, `Break`, `Mix Out`).
+pub fn generate_auto_cues(
+    phrases: &[PhraseSegment],
+    first_beat_sec: f64,
+    duration_sec: f64,
+) -> Vec<AutoCuePoint> {
+    if duration_sec < 2.0 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    out.push(AutoCuePoint {
+        slot: 0,
+        time_sec: first_beat_sec.clamp(0.0, duration_sec),
+        label: "Start".to_string(),
+        color: [56, 189, 248],
+    });
+    if let Some(intro) = phrases.iter().find(|p| p.kind == PhraseKind::Intro) {
+        if (intro.end_sec - first_beat_sec) > 2.0 {
+            out.push(AutoCuePoint {
+                slot: 1,
+                time_sec: intro.end_sec.min(duration_sec),
+                label: "Mix In".to_string(),
+                color: [34, 197, 94],
+            });
+        }
+    }
+    if let Some(build) = phrases.iter().find(|p| p.kind == PhraseKind::Buildup) {
+        out.push(AutoCuePoint {
+            slot: 2,
+            time_sec: build.start_sec,
+            label: "Build".to_string(),
+            color: [245, 158, 11],
+        });
+    }
+    let mut drops = phrases.iter().filter(|p| p.kind == PhraseKind::Drop);
+    if let Some(d1) = drops.next() {
+        out.push(AutoCuePoint {
+            slot: 3,
+            time_sec: d1.start_sec,
+            label: "Drop".to_string(),
+            color: [239, 68, 68],
+        });
+    }
+    if let Some(brk) = phrases.iter().find(|p| p.kind == PhraseKind::Breakdown) {
+        out.push(AutoCuePoint {
+            slot: 4,
+            time_sec: brk.start_sec,
+            label: "Break".to_string(),
+            color: [168, 85, 247],
+        });
+    }
+    if let Some(d2) = drops.next() {
+        out.push(AutoCuePoint {
+            slot: 5,
+            time_sec: d2.start_sec,
+            label: "Drop 2".to_string(),
+            color: [236, 72, 153],
+        });
+    }
+    if let Some(outro) = phrases.iter().rfind(|p| p.kind == PhraseKind::Outro) {
+        out.push(AutoCuePoint {
+            slot: 6,
+            time_sec: outro.start_sec,
+            label: "Mix Out".to_string(),
+            color: [20, 184, 166],
+        });
+    }
+    out
+}
+
+/// Run full offline/load-time track analysis (Beatgrid + Camelot Key + Phrases + Energy 1-10 + Auto-Cues + LUFS Auto-Gain).
 pub fn analyze_track_full(audio: &DecodedAudio) -> TrackAnalysis {
     let beatgrid = detect_beatgrid(audio);
     let key = detect_musical_key(audio);
     let phrases = detect_phrases(audio, beatgrid.bpm, beatgrid.first_beat_sec);
     let auto_gain_linear = compute_auto_gain_linear(audio);
+    let energy_1_to_10 = compute_energy_1_to_10(audio);
+    let auto_cues = generate_auto_cues(&phrases, beatgrid.first_beat_sec, audio.duration_seconds);
     TrackAnalysis {
         beatgrid,
         key,
         phrases,
         auto_gain_linear,
+        energy_1_to_10,
+        auto_cues,
     }
 }
 
@@ -412,5 +526,14 @@ mod tests {
         assert_eq!(phrases.first().map(|p| p.kind), Some(PhraseKind::Intro));
         assert!(phrases.iter().any(|p| p.kind == PhraseKind::Drop));
         assert_eq!(phrases.last().map(|p| p.kind), Some(PhraseKind::Outro));
+        let energy = compute_energy_1_to_10(&audio);
+        assert!(
+            (1..=10).contains(&energy),
+            "energy must be 1..=10, got {energy}"
+        );
+        let cues = generate_auto_cues(&phrases, 0.0, total_sec);
+        assert!(cues.iter().any(|c| c.label == "Start"));
+        assert!(cues.iter().any(|c| c.label == "Drop"));
+        assert!(cues.iter().any(|c| c.label == "Mix Out"));
     }
 }

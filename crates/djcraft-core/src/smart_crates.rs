@@ -312,6 +312,39 @@ impl CrateStore {
         Ok(out)
     }
 
+    /// Fill auto-generated hot cues (`slot 0..8`) ONLY for empty slots (`INSERT OR IGNORE`),
+    /// guaranteeing existing user hot cues are never overwritten.
+    pub fn fill_auto_cues_non_destructive(
+        &self,
+        track_path: &str,
+        cues: &[(usize, f64, &str, [u8; 3])],
+    ) -> Result<usize, DjError> {
+        let mut inserted = 0usize;
+        for &(slot, sec, label, rgb) in cues {
+            if slot >= 8 {
+                continue;
+            }
+            let n = self
+                .conn
+                .execute(
+                    "INSERT OR IGNORE INTO track_cues (track_path, slot, position_seconds)
+                     VALUES (?1, ?2, ?3)",
+                    params![track_path, slot as i64, sec.max(0.0)],
+                )
+                .map_err(|e| DjError::Deck(format!("Auto-cue insert failed: {e}")))?;
+            if n > 0 {
+                let hex = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
+                let _ = self.conn.execute(
+                    "INSERT OR IGNORE INTO track_cue_meta (track_path, slot, label, color_rgb, behavior)
+                     VALUES (?1, ?2, ?3, ?4, 'standard')",
+                    params![track_path, slot as i64, label, hex],
+                );
+                inserted += 1;
+            }
+        }
+        Ok(inserted)
+    }
+
     /// Clear all set history entries for a session (or all if `None`).
     pub fn clear_set_history(&self, session_id: Option<&str>) -> Result<usize, DjError> {
         if let Some(sid) = session_id {
@@ -543,5 +576,24 @@ mod tests {
         assert!(cue.contains("INDEX 01 03:05:00"));
         let csv = format_setlist_csv(&hist);
         assert!(csv.contains("\"Alpha\",\"Night Drive\""));
+
+        // Non-destructive auto-cues must preserve existing user cue in slot 0 and fill empty slot 3 & 6
+        store
+            .set_track_hot_cue("a.flac", 0, Some(12.0))
+            .expect("user cue");
+        let filled = store
+            .fill_auto_cues_non_destructive(
+                "a.flac",
+                &[
+                    (0, 0.5, "Start", [56, 189, 248]),
+                    (3, 45.0, "Drop", [239, 68, 68]),
+                    (6, 280.0, "Mix Out", [20, 184, 166]),
+                ],
+            )
+            .expect("fill auto");
+        assert_eq!(filled, 2, "slot 0 must stay untouched; slots 3 & 6 filled");
+        let saved = store.get_track_hot_cues("a.flac").expect("read cues");
+        assert_eq!(saved[0], Some(12.0));
+        assert_eq!(saved[3], Some(45.0));
     }
 }

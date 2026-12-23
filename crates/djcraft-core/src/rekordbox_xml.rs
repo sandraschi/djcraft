@@ -31,6 +31,7 @@ pub struct RekordboxTrack {
     pub artist: String,
     pub genre: String,
     pub bpm: f64,
+    pub beatgrid_offset_sec: f64,
     pub musical_key: String,
     pub duration_seconds: f64,
     pub cues: Vec<RekordboxCue>,
@@ -211,9 +212,20 @@ pub fn parse_rekordbox_xml(xml: &str) -> RekordboxLibrary {
 
         rest = &rest[tag_end + 1..];
         let mut cues = Vec::new();
+        let mut beatgrid_offset_sec = 0.0_f64;
         if !self_closing {
             if let Some(close_idx) = rest.find("</TRACK>") {
                 let inner = &rest[..close_idx];
+                if let Some(t_idx) = inner.find("<TEMPO ") {
+                    let t_rest = &inner[t_idx + 7..];
+                    if let Some(t_end) = t_rest.find('>') {
+                        if let Some(inizio) = extract_attr(&t_rest[..t_end], "Inizio")
+                            .and_then(|v| v.parse::<f64>().ok())
+                        {
+                            beatgrid_offset_sec = inizio.max(0.0);
+                        }
+                    }
+                }
                 let mut m_rest = inner;
                 while let Some(m_idx) = m_rest.find("<POSITION_MARK ") {
                     m_rest = &m_rest[m_idx + 15..];
@@ -221,11 +233,11 @@ pub fn parse_rekordbox_xml(xml: &str) -> RekordboxLibrary {
                         break;
                     };
                     let m_attrs = &m_rest[..m_end];
-                    // Num="0..3" are Hot Cues A..D; Num="-1" are memory cues
+                    // Num="0..7" are Hot Cues A..H; Num="-1" are memory cues
                     if let Some(num) =
                         extract_attr(m_attrs, "Num").and_then(|v| v.parse::<i32>().ok())
                     {
-                        if (0..4).contains(&num) {
+                        if (0..8).contains(&num) {
                             if let Some(start) =
                                 extract_attr(m_attrs, "Start").and_then(|v| v.parse::<f64>().ok())
                             {
@@ -263,6 +275,7 @@ pub fn parse_rekordbox_xml(xml: &str) -> RekordboxLibrary {
                 artist,
                 genre,
                 bpm,
+                beatgrid_offset_sec,
                 musical_key,
                 duration_seconds,
                 cues,
@@ -322,7 +335,7 @@ pub fn encode_rekordbox_xml(
     playlist_name: &str,
 ) -> String {
     let mut xml = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DJ_PLAYLISTS Version=\"1.0.0\">\n  <PRODUCT Name=\"DJCraft\" Version=\"0.4.0\" Company=\"Antigravity Craft Collective\" />\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DJ_PLAYLISTS Version=\"1.0.0\">\n  <PRODUCT Name=\"DJCraft\" Version=\"0.6.0\" Company=\"Antigravity Craft Collective\" />\n",
     );
     xml.push_str(&format!("  <COLLECTION Entries=\"{}\">\n", tracks.len()));
     for (idx, t) in tracks.iter().enumerate() {
@@ -338,6 +351,13 @@ pub fn encode_rekordbox_xml(
             xml_escape(&t.musical_key),
             xml_escape(&loc),
         ));
+        if t.bpm > 0.0 {
+            xml.push_str(&format!(
+                "      <TEMPO Inizio=\"{:.3}\" Bpm=\"{:.2}\" Metro=\"4/4\" Battito=\"1\" />\n",
+                t.beatgrid_offset_sec.max(0.0),
+                t.bpm,
+            ));
+        }
         if let Some((cue_secs, cue_metas)) = cues_by_path.get(&t.path) {
             for slot in 0..4 {
                 if let Some(pos) = cue_secs[slot] {

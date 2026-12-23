@@ -914,6 +914,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-audio-dsp"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=d3eec80ea2925008f6ac10e5cd5f6206f7c96c00#d3eec80ea2925008f6ac10e5cd5f6206f7c96c00"
+
+[[package]]
 name = "craft-i18n"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=ba28c0db44b542307a864c2e7fe793a1d4297ebc#ba28c0db44b542307a864c2e7fe793a1d4297ebc"
@@ -1077,6 +1082,7 @@ version = "0.5.0"
 dependencies = [
  "chrono",
  "cpal",
+ "craft-audio-dsp",
  "serde",
  "serde_json",
  "symphonia 0.5.5",

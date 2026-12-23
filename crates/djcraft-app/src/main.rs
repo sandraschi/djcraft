@@ -35,10 +35,10 @@ use djcraft_audio::{
 use djcraft_core::i18n::AppLocale;
 use djcraft_core::i18n_craft::tl_for;
 use djcraft_core::{
-    action_to_command, batch_stem_folder, resolve_dettato_binary, resolve_mixxxxx_binary,
-    AiChatConfig, AiProvider, Command, ControllerProfileId, CrateNode, CrateQuery, CrateSortField,
-    CrateStore, CrateTrack, DjOrchestrator, FleetEndpoints, FleetHealthReport, LinkEngine,
-    MidiControllerManager, MidiTargetAction, MixxxxxVideoControls,
+    action_to_command, resolve_dettato_binary, resolve_mixxxxx_binary, AiChatConfig, AiProvider,
+    Command, ControllerProfileId, CrateNode, CrateQuery, CrateSortField, CrateStore, CrateTrack,
+    DjOrchestrator, FleetEndpoints, FleetHealthReport, LinkEngine, MidiControllerManager,
+    MidiTargetAction, MixxxxxVideoControls,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -1995,18 +1995,43 @@ impl DjCraftApp {
                 }
                 CrateAction::BatchStemActiveCrate => {
                     if let Some(cid) = self.crate_query.crate_id {
-                        self.status_msg =
-                            "Batch stemming active crate in background...".to_string();
+                        let paths: Vec<PathBuf> = self
+                            .crate_store
+                            .as_ref()
+                            .and_then(|s| {
+                                s.query_tracks(&CrateQuery {
+                                    crate_id: Some(cid),
+                                    ..CrateQuery::default()
+                                })
+                                .ok()
+                            })
+                            .unwrap_or_default()
+                            .into_iter()
+                            .filter(|t| !t.path.starts_with("demo://"))
+                            .map(|t| PathBuf::from(t.path))
+                            .collect();
+                        self.status_msg = format!(
+                            "Native GPU batch stemming {} crate track(s) in background...",
+                            paths.len()
+                        );
                         let bg = Arc::clone(&self.bg_status);
                         std::thread::spawn(move || {
-                            let msg = match CrateStore::open_default()
-                                .and_then(|s| s.batch_stem_crate(cid))
-                            {
+                            let msg = match djcraft_stems::ops::batch_separate_files(
+                                &paths,
+                                djcraft_stems::Quality::Fast,
+                            ) {
                                 Ok(sum) => format!(
-                                    "Crate stem done: {} stemmed, {} skipped, {} failed",
-                                    sum.stemmed, sum.skipped_existing, sum.failed
+                                    "Native crate stem ({}) done: {} stemmed, {} cached, {} failed",
+                                    if sum.backend.is_empty() {
+                                        "cache"
+                                    } else {
+                                        sum.backend.as_str()
+                                    },
+                                    sum.stemmed,
+                                    sum.skipped_existing,
+                                    sum.failed
                                 ),
-                                Err(e) => format!("Crate stem error: {e}"),
+                                Err(e) => format!("Native crate stem error: {e}"),
                             };
                             if let Ok(mut g) = bg.lock() {
                                 *g = Some(msg);
@@ -2016,16 +2041,28 @@ impl DjCraftApp {
                 }
                 CrateAction::BatchStemFolderDialog => {
                     if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                        self.status_msg =
-                            format!("Batch stemming {} in background...", dir.display());
+                        self.status_msg = format!(
+                            "Native GPU batch stemming {} in background...",
+                            dir.display()
+                        );
                         let bg = Arc::clone(&self.bg_status);
                         std::thread::spawn(move || {
-                            let msg = match batch_stem_folder(&dir) {
+                            let msg = match djcraft_stems::ops::batch_separate_folder(
+                                &dir,
+                                djcraft_stems::Quality::Fast,
+                            ) {
                                 Ok(sum) => format!(
-                                    "Folder stem done: {} stemmed, {} skipped, {} failed",
-                                    sum.stemmed, sum.skipped_existing, sum.failed
+                                    "Native folder stem ({}) done: {} stemmed, {} cached, {} failed",
+                                    if sum.backend.is_empty() {
+                                        "cache"
+                                    } else {
+                                        sum.backend.as_str()
+                                    },
+                                    sum.stemmed,
+                                    sum.skipped_existing,
+                                    sum.failed
                                 ),
-                                Err(e) => format!("Folder stem error: {e}"),
+                                Err(e) => format!("Native folder stem error: {e}"),
                             };
                             if let Ok(mut g) = bg.lock() {
                                 *g = Some(msg);
@@ -2120,6 +2157,63 @@ impl DjCraftApp {
                                 self.crate_dirty = true;
                             }
                             Err(e) => self.status_msg = format!("Dettato error: {e}"),
+                        }
+                    }
+                }
+                CrateAction::FindDuplicates => {
+                    if let Some(ref store) = self.crate_store {
+                        match store.find_duplicates() {
+                            Ok(groups) => {
+                                self.status_msg =
+                                    format!("Found {} duplicate track group(s)", groups.len());
+                                self.crate_ui.duplicate_groups = groups;
+                            }
+                            Err(e) => self.status_msg = format!("Duplicate scan error: {e}"),
+                        }
+                    }
+                }
+                CrateAction::RefreshSetlist => {
+                    if let Some(ref store) = self.crate_store {
+                        match store.list_set_history(Some(&self.set_session_id), 500) {
+                            Ok(entries) => {
+                                self.crate_ui.setlist_entries = entries;
+                            }
+                            Err(e) => self.status_msg = format!("Setlist read error: {e}"),
+                        }
+                    }
+                }
+                CrateAction::ExportSetlistDialog => {
+                    if let Some(out_path) = rfd::FileDialog::new()
+                        .add_filter("Tracklist TXT", &["txt"])
+                        .add_filter("CD/DAW CUE Sheet", &["cue"])
+                        .add_filter("CSV Tracklist", &["csv"])
+                        .set_file_name("djcraft_setlist.txt")
+                        .save_file()
+                    {
+                        if let Some(ref store) = self.crate_store {
+                            let fmt = out_path
+                                .extension()
+                                .and_then(|e| e.to_str())
+                                .unwrap_or("txt");
+                            match store.list_set_history(Some(&self.set_session_id), 500) {
+                                Ok(entries) => match djcraft_core::export_setlist_file(
+                                    &entries,
+                                    fmt,
+                                    "DJCraft Live Set",
+                                    &out_path,
+                                ) {
+                                    Ok(n) => {
+                                        self.status_msg = format!(
+                                            "Exported {n} setlist track(s) -> {}",
+                                            out_path.display()
+                                        );
+                                    }
+                                    Err(e) => {
+                                        self.status_msg = format!("Setlist export error: {e}");
+                                    }
+                                },
+                                Err(e) => self.status_msg = format!("Setlist read error: {e}"),
+                            }
                         }
                     }
                 }
@@ -3031,6 +3125,101 @@ impl DjCraftApp {
                         other: ot,
                     });
                 }
+                ui.add_space(2.0);
+                ui.horizontal(|ui| {
+                    let apply_stem_pad =
+                        |app: &mut DjCraftApp, pv: f64, pd: f64, pb: f64, po: f64| {
+                            app.dispatch_and_report(Command::SetStemGains {
+                                deck: deck_id,
+                                vocals: pv,
+                                drums: pd,
+                                bass: pb,
+                                other: po,
+                            });
+                        };
+                    if ui
+                        .small_button("ACAP")
+                        .on_hover_text("1-Tap Acapella (Vocals only)")
+                        .clicked()
+                    {
+                        apply_stem_pad(self, 1.0, 0.0, 0.0, 0.0);
+                    }
+                    if ui
+                        .small_button("INST")
+                        .on_hover_text("1-Tap Instrumental (Mute Vocals)")
+                        .clicked()
+                    {
+                        apply_stem_pad(self, 0.0, 1.0, 1.0, 1.0);
+                    }
+                    if ui
+                        .small_button("DRUMS")
+                        .on_hover_text("1-Tap Drums Solo")
+                        .clicked()
+                    {
+                        apply_stem_pad(self, 0.0, 1.0, 0.0, 0.0);
+                    }
+                    if ui
+                        .small_button("FULL")
+                        .on_hover_text("Reset all 4 stems to unity")
+                        .clicked()
+                    {
+                        apply_stem_pad(self, 1.0, 1.0, 1.0, 1.0);
+                    }
+                    ui.separator();
+                    let ks = self.orch.deck(deck_id).key_shift_semitones;
+                    if ui.small_button("K-").on_hover_text("Key Shift -1 semitone").clicked() {
+                        let st = self.orch.deck_mut(deck_id);
+                        st.key_shift_semitones = (st.key_shift_semitones - 1).clamp(-12, 12);
+                    }
+                    if ui
+                        .small_button(format!("{:+}st", ks))
+                        .on_hover_text("Click to reset Key Shift to 0")
+                        .clicked()
+                    {
+                        self.orch.deck_mut(deck_id).key_shift_semitones = 0;
+                    }
+                    if ui.small_button("K+").on_hover_text("Key Shift +1 semitone").clicked() {
+                        let st = self.orch.deck_mut(deck_id);
+                        st.key_shift_semitones = (st.key_shift_semitones + 1).clamp(-12, 12);
+                    }
+                    let other_deck = if deck_id == DeckId::DeckA {
+                        DeckId::DeckB
+                    } else {
+                        DeckId::DeckA
+                    };
+                    if ui
+                        .small_button("MATCH")
+                        .on_hover_text("Shift key to match opposite deck's Camelot key")
+                        .clicked()
+                    {
+                        let my_k = self
+                            .orch
+                            .deck(deck_id)
+                            .loaded_track
+                            .as_ref()
+                            .map(|t| t.musical_key.clone())
+                            .unwrap_or_default();
+                        let tgt_k = self
+                            .orch
+                            .deck(other_deck)
+                            .loaded_track
+                            .as_ref()
+                            .map(|t| t.musical_key.clone())
+                            .unwrap_or_default();
+                        if let Some(delta) =
+                            djcraft_audio::AudioEngine::semitone_delta_for_camelot(&my_k, &tgt_k)
+                        {
+                            self.orch.deck_mut(deck_id).key_shift_semitones = delta;
+                            self.status_msg = format!(
+                                "{} Key Matched {} -> {} ({:+}st)",
+                                deck_id.label(),
+                                my_k,
+                                tgt_k,
+                                delta
+                            );
+                        }
+                    }
+                });
             });
         });
     }
@@ -3158,6 +3347,34 @@ impl eframe::App for DjCraftApp {
             let cmd = action_to_command(action, val, eq);
             self.dispatch_and_report(cmd);
         }
+        // Bidirectional hardware MIDI LED feedback (diff-only; no-op when disconnected)
+        let led_snap = [
+            (
+                DeckId::DeckA,
+                self.orch.deck_a.is_playing,
+                self.orch.deck_a.is_cue_active,
+                self.orch.deck_a.hot_cue_seconds.map(|c| c.is_some()),
+            ),
+            (
+                DeckId::DeckB,
+                self.orch.deck_b.is_playing,
+                self.orch.deck_b.is_cue_active,
+                self.orch.deck_b.hot_cue_seconds.map(|c| c.is_some()),
+            ),
+            (
+                DeckId::DeckC,
+                self.orch.deck_c.is_playing,
+                self.orch.deck_c.is_cue_active,
+                self.orch.deck_c.hot_cue_seconds.map(|c| c.is_some()),
+            ),
+            (
+                DeckId::DeckD,
+                self.orch.deck_d.is_playing,
+                self.orch.deck_d.is_cue_active,
+                self.orch.deck_d.hot_cue_seconds.map(|c| c.is_some()),
+            ),
+        ];
+        self.midi.sync_deck_leds(&led_snap);
 
         // Ctrl + MouseWheel zoom
         let scroll_delta = ctx.input(|i| {

@@ -1049,15 +1049,21 @@ fn next_dual_bus_frame(guard: &mut LiveMixState, dt: f64) -> ((f32, f32), (f32, 
             )
         } else if let Some(audio) = guard.decoded[i].as_ref() {
             let sr_ratio = audio.sample_rate as f64 / out_sr;
-            let (l, r) = if deck.keylock && scratching.is_none() {
+            let key_ratio = if deck.key_shift_semitones != 0 {
+                2.0_f64.powf(f64::from(deck.key_shift_semitones.clamp(-12, 12)) / 12.0)
+            } else {
+                1.0
+            };
+            let (l, r) = if deck.keylock && scratching.is_none() && deck.key_shift_semitones == 0 {
                 let (wl, wr) = guard.wsola[i].next_sample(audio, rate * sr_ratio);
                 guard.play_times[i] =
                     guard.wsola[i].current_input_sample() / audio.sample_rate.max(1) as f64;
                 (wl, wr)
             } else {
+                let eff_rate = rate * key_ratio;
                 let sample_pos = (guard.play_times[i] * audio.sample_rate as f64).max(0.0);
                 let lr = sample_varispeed(audio, sample_pos);
-                guard.play_times[i] = (guard.play_times[i] + dt * rate).max(0.0);
+                guard.play_times[i] = (guard.play_times[i] + dt * eff_rate).max(0.0);
                 lr
             };
             guard.eqs[i].process_stereo(
