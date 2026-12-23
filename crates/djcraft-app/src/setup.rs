@@ -18,6 +18,9 @@ use eframe::egui;
 use crate::skins::SkinPalette;
 use crate::{theme, DjCraftApp, WorkspaceMode};
 
+#[path = "setup_plex.rs"]
+mod plex;
+
 /// How often the list of MIDI ports is read to notice a controller being plugged or unplugged.
 const HOTPLUG_INTERVAL: Duration = Duration::from_secs(3);
 
@@ -89,6 +92,7 @@ pub(crate) struct SetupState {
     /// Finished jobs, newest last.
     results: Vec<String>,
     last_port_scan: Option<Instant>,
+    plex: plex::PlexPanel,
 }
 
 /// The crate a music folder is scanned into.
@@ -648,6 +652,9 @@ impl DjCraftApp {
         if ui.small_button("Scan again").clicked() {
             self.setup.detected = None;
         }
+
+        ui.add_space(12.0);
+        self.setup_plex(ui, palette);
 
         if !self.setup.jobs.is_empty() || !self.setup.results.is_empty() {
             ui.add_space(12.0);
