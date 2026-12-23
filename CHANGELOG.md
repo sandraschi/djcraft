@@ -2,6 +2,16 @@
 
 All notable changes to DJCraft are documented in this file.
 
+## 0.6.0 - 2026-12-23
+
+Changes since v0.5.0:
+
+- feat(app,audio,core): wire native DirectML GPU batch stemming (`Batch Stem Crate` / `Batch Stem Folder`), Crates GUI Duplicates + Setlist History views, live bidirectional MIDI LED feedback, `Settings -> Stems & Models` (`models-v2` pack installer), deck 1-tap Stem Pads (`ACAP` / `INST` / `DRUMS` / `FULL`) + Key Shift / Camelot `MATCH`, club Energy 1-10 + non-destructive Auto-Cues, and Rekordbox XML `A..H` cues + `<TEMPO>` beatgrid import/export
+- feat(audio): integrate Storytold `craft-audio-dsp` master bus insert (flat `simple_eq`, -3 dB peak compressor, BS.1770 integrated loudness metering)
+- fix(mcp): negotiate `protocolVersion` dynamically on `initialize`
+- feat(i18n): wire Storytold `craft-i18n` shared plumbing and seed 6 locale TSV catalogs (`de`, `es`, `fr`, `ja`, `ko`, `zh`)
+- docs(help): expand `HELP.md` with all seven Help Center sections and a fifth Get Started step
+
 ## 0.5.0 - 2026-12-08
 
 Changes since v0.4.0 (commit subjects, newest first):
