@@ -42,6 +42,13 @@ pub struct PlexSettings {
     /// Music libraries to import, by title or key. Empty means all of them.
     #[serde(default)]
     pub libraries: Vec<String>,
+    /// Import tracks as server tracks (`plex:...`) that are fetched into a cache when loaded,
+    /// for music whose files this computer cannot reach.
+    #[serde(default)]
+    pub from_server: bool,
+    /// Size limit of that cache in GB; 0 means [`PLEX_CACHE_DEFAULT_GB`].
+    #[serde(default)]
+    pub cache_gb: u32,
 }
 
 impl std::fmt::Debug for PlexSettings {
@@ -52,6 +59,8 @@ impl std::fmt::Debug for PlexSettings {
             .field("path_from", &self.path_from)
             .field("path_to", &self.path_to)
             .field("libraries", &self.libraries)
+            .field("from_server", &self.from_server)
+            .field("cache_gb", &self.cache_gb)
             .finish()
     }
 }
@@ -138,10 +147,17 @@ impl PlexSettings {
     }
 
     fn get(&self, path_and_query: &str) -> Result<Value, DjError> {
+        let what = path_and_query.split('?').next().unwrap_or("");
+        self.request(path_and_query, Duration::from_secs(60))?
+            .into_json::<Value>()
+            .map_err(|e| DjError::Deck(format!("Plex answered {what} with unreadable data: {e}")))
+    }
+
+    fn request(&self, path_and_query: &str, timeout: Duration) -> Result<ureq::Response, DjError> {
         let url = format!("{}{path_and_query}", self.base()?);
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(4))
-            .timeout(Duration::from_secs(60))
+            .timeout(timeout)
             .build();
         let mut request = agent.get(&url).set("Accept", "application/json");
         if self.has_token() {
@@ -150,9 +166,7 @@ impl PlexSettings {
         // Errors name the server and the path, never the token.
         let what = path_and_query.split('?').next().unwrap_or("");
         match request.call() {
-            Ok(response) => response.into_json::<Value>().map_err(|e| {
-                DjError::Deck(format!("Plex answered {what} with unreadable data: {e}"))
-            }),
+            Ok(response) => Ok(response),
             Err(ureq::Error::Status(401, _)) => Err(DjError::Deck(if self.has_token() {
                 "Plex refused the token. Enter the current token of this server.".to_string()
             } else {
@@ -256,18 +270,24 @@ pub fn plex_music_sections(settings: &PlexSettings) -> Result<Vec<PlexSection>, 
         .unwrap_or_default())
 }
 
-/// The file of a track as the server reports it.
-fn server_file(item: &Value) -> Option<String> {
+/// The library path of a track: its file on this computer, or with `from_server` the
+/// `plex:` address of its file on the server.
+fn track_path(settings: &PlexSettings, item: &Value) -> Option<String> {
     item["Media"].as_array()?.iter().find_map(|media| {
         media["Part"].as_array()?.iter().find_map(|part| {
-            let file = text(part, "file");
-            (!file.is_empty()).then_some(file)
+            if settings.from_server {
+                let key = text(part, "key");
+                parse_part_key(&key).map(|_| format!("{PLEX_TRACK_PREFIX}{key}"))
+            } else {
+                let file = text(part, "file");
+                (!file.is_empty()).then(|| settings.local_path(&file))
+            }
         })
     })
 }
 
 fn track(settings: &PlexSettings, item: &Value) -> Option<ImportedTrack> {
-    let file = server_file(item)?;
+    let path = track_path(settings, item)?;
     let track_artist = text(item, "originalTitle");
     let genre = item["Genre"]
         .as_array()
@@ -275,7 +295,7 @@ fn track(settings: &PlexSettings, item: &Value) -> Option<ImportedTrack> {
         .map(|genre| text(genre, "tag"))
         .unwrap_or_default();
     Some(ImportedTrack {
-        path: settings.local_path(&file),
+        path,
         title: text(item, "title"),
         artist: if track_artist.is_empty() {
             text(item, "grandparentTitle")
@@ -375,8 +395,7 @@ pub fn read_plex_library(settings: &PlexSettings) -> Result<ImportedLibrary, DjE
         // A playlist keeps only tracks of the imported libraries.
         let tracks: Vec<String> = items
             .iter()
-            .filter_map(server_file)
-            .map(|file| settings.local_path(&file))
+            .filter_map(|item| track_path(settings, item))
             .filter(|path| imported.contains(path))
             .collect();
         if tracks.is_empty() {
@@ -395,7 +414,13 @@ pub fn read_plex_library(settings: &PlexSettings) -> Result<ImportedLibrary, DjE
     library.warnings.push(
         "Plex has no tempo, key or cues; analyse the imported tracks in DJCraft.".to_string(),
     );
-    if let Some(first) = library.tracks.first() {
+    if settings.from_server {
+        library.warnings.push(format!(
+            "Tracks are fetched from the Plex server when they are loaded or analysed and kept \
+             in a cache of up to {} GB.",
+            settings.cache_limit_gb()
+        ));
+    } else if let Some(first) = library.tracks.first() {
         if !Path::new(&first.path).is_file() {
             library.warnings.push(format!(
                 "The first file is not reachable from this computer: {}. If the music is on \
@@ -405,6 +430,134 @@ pub fn read_plex_library(settings: &PlexSettings) -> Result<ImportedLibrary, DjE
         }
     }
     Ok(library)
+}
+
+/// Start of the library path of a track that lives on the server: `plex:/library/parts/...`.
+pub const PLEX_TRACK_PREFIX: &str = "plex:";
+/// Size limit of the cache of fetched tracks when the settings name none.
+pub const PLEX_CACHE_DEFAULT_GB: u32 = 10;
+
+/// True for the library path of a track that is fetched from a Plex server.
+pub fn is_plex_track(path: &str) -> bool {
+    path.starts_with(PLEX_TRACK_PREFIX)
+}
+
+impl PlexSettings {
+    pub fn cache_limit_gb(&self) -> u32 {
+        if self.cache_gb == 0 {
+            PLEX_CACHE_DEFAULT_GB
+        } else {
+            self.cache_gb
+        }
+    }
+}
+
+/// Splits `/library/parts/<id>/<stamp>/<name>` into id, stamp and name. Anything else is
+/// refused, so a library path can never make DJCraft ask the server for something other
+/// than a media file.
+fn parse_part_key(key: &str) -> Option<(&str, &str, &str)> {
+    let mut parts = key.strip_prefix("/library/parts/")?.split('/');
+    let (id, stamp, name) = (parts.next()?, parts.next()?, parts.next()?);
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let plain_name = !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+    (parts.next().is_none() && digits(id) && digits(stamp) && plain_name)
+        .then_some((id, stamp, name))
+}
+
+/// Where fetched tracks are kept: `plex-cache` next to the library database.
+pub fn plex_cache_dir() -> Option<PathBuf> {
+    PlexSettings::file().and_then(|file| Some(file.parent()?.join("plex-cache")))
+}
+
+/// Deletes the oldest files of the cache until it is under `limit_bytes`. `keep` stays.
+fn prune_cache(cache_dir: &Path, limit_bytes: u64, keep: &Path) {
+    let Ok(entries) = std::fs::read_dir(cache_dir) else {
+        return;
+    };
+    let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let meta = entry.metadata().ok()?;
+            let path = entry.path();
+            let partial = path.extension().is_some_and(|ext| ext == "part");
+            (meta.is_file() && !partial).then_some((meta.modified().ok()?, meta.len(), path))
+        })
+        .collect();
+    let mut total: u64 = files.iter().map(|(_, size, _)| size).sum();
+    files.sort();
+    for (_, size, path) in files {
+        if total <= limit_bytes {
+            break;
+        }
+        if path != keep && std::fs::remove_file(&path).is_ok() {
+            total = total.saturating_sub(size);
+        }
+    }
+}
+
+/// The file of a server track in `cache_dir`, fetched from the server when it is not there.
+pub fn fetch_plex_track(
+    settings: &PlexSettings,
+    track_path: &str,
+    cache_dir: &Path,
+) -> Result<PathBuf, DjError> {
+    let key = track_path.strip_prefix(PLEX_TRACK_PREFIX).unwrap_or("");
+    let (id, stamp, name) = parse_part_key(key)
+        .ok_or_else(|| DjError::Deck(format!("'{track_path}' is not a Plex track")))?;
+    let extension = name.rsplit_once('.').map_or("bin", |(_, ext)| ext);
+    let target = cache_dir.join(format!("{id}-{stamp}.{extension}"));
+    if target.is_file() {
+        return Ok(target);
+    }
+    let failed = |what: &str, e: std::io::Error| {
+        DjError::Deck(format!("Fetching the track from Plex failed ({what}): {e}"))
+    };
+    std::fs::create_dir_all(cache_dir).map_err(|e| failed("cache folder", e))?;
+    let response = settings.request(key, Duration::from_secs(900))?;
+    // Each fetch writes its own partial file, so two decks asking for one track cannot mix.
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let partial = cache_dir.join(format!("{id}-{stamp}.{unique}.part"));
+    let written = std::fs::File::create(&partial)
+        .and_then(|mut file| std::io::copy(&mut response.into_reader(), &mut file));
+    match written {
+        Ok(0) => {
+            let _ = std::fs::remove_file(&partial);
+            return Err(DjError::Deck(
+                "Plex sent an empty file for this track.".to_string(),
+            ));
+        }
+        Ok(_) => {}
+        Err(e) => {
+            let _ = std::fs::remove_file(&partial);
+            return Err(failed("download", e));
+        }
+    }
+    if let Err(e) = std::fs::rename(&partial, &target) {
+        let _ = std::fs::remove_file(&partial);
+        if !target.is_file() {
+            return Err(failed("cache file", e));
+        }
+    }
+    let limit = u64::from(settings.cache_limit_gb()) * 1024 * 1024 * 1024;
+    prune_cache(cache_dir, limit, &target);
+    Ok(target)
+}
+
+/// The file to decode for a library path: the path itself, or for a server track its copy in
+/// the cache (fetched first when needed, which can take a while; call off the UI thread).
+pub fn local_audio_path(track_path: &str) -> Result<PathBuf, DjError> {
+    if !is_plex_track(track_path) {
+        return Ok(PathBuf::from(track_path));
+    }
+    let cache_dir = plex_cache_dir()
+        .ok_or_else(|| DjError::Deck("No folder for application data".to_string()))?;
+    fetch_plex_track(&PlexSettings::load(), track_path, &cache_dir)
 }
 
 #[cfg(test)]

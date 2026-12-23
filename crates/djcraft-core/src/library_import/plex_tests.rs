@@ -19,7 +19,7 @@ fn track_json(n: usize, file: &str) -> Value {
         "parentTitle": "The Album",
         "parentYear": 1999,
         "duration": 200_000 + n,
-        "Media": [{"Part": [{"file": file}]}]
+        "Media": [{"Part": [{"file": file, "key": format!("/library/parts/{n}/17/file.mp3")}]}]
     })
 }
 
@@ -48,7 +48,7 @@ fn answer(path: &str) -> (u16, Value) {
                         "grandparentTitle": "Album Artist", "parentTitle": "The Album",
                         "year": "2001", "duration": "183500", "userRating": 9.0,
                         "viewCount": 7, "Genre": [{"tag": "House"}],
-                        "Media": [{"Part": [{"file": "/volume1/music/a/first.flac"}]}]
+                        "Media": [{"Part": [{"file": "/volume1/music/a/first.flac", "key": "/library/parts/900/17/file.flac"}]}]
                     }),
                     1 => serde_json::json!({"title": "No file", "Media": []}),
                     n => track_json(n, &format!("/volume1/music/a/{n}.mp3")),
@@ -61,8 +61,12 @@ fn answer(path: &str) -> (u16, Value) {
         ]}}),
         "/playlists/77/items" => serde_json::json!({"MediaContainer": {"Metadata": [
             track_json(5, "/volume1/music/a/5.mp3"),
-            track_json(0, "/volume1/music/a/first.flac"),
+            serde_json::json!({"title": "First", "Media": [{"Part": [{
+                "file": "/volume1/music/a/first.flac",
+                "key": "/library/parts/900/17/file.flac"
+            }]}]}),
         ]}}),
+        "/library/parts/900/17/file.flac" => serde_json::json!({}),
         _ => return (404, serde_json::json!({})),
     };
     (200, body)
@@ -98,9 +102,14 @@ fn server(seen: Seen) -> String {
                 answer(&path)
             };
             if let Ok(mut seen) = seen.lock() {
-                seen.push((path, token));
+                seen.push((path.clone(), token));
             }
-            let body = body.to_string();
+            // A media file is sent as it is.
+            let body = if code == 200 && path.starts_with("/library/parts/") {
+                "AUDIO-BYTES".to_string()
+            } else {
+                body.to_string()
+            };
             let _ = write!(
                 stream,
                 "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -117,7 +126,7 @@ fn settings(url: &str) -> PlexSettings {
         token: TOKEN.to_string(),
         path_from: "/volume1/music".to_string(),
         path_to: "Z:\\Music\\".to_string(),
-        libraries: Vec::new(),
+        ..PlexSettings::default()
     }
 }
 
@@ -266,4 +275,74 @@ fn the_token_does_not_show_when_settings_are_printed() {
     let printed = format!("{settings:?}");
     assert!(!printed.contains("very-secret"), "{printed}");
     assert!(printed.contains("(set)"), "{printed}");
+}
+
+#[test]
+fn server_tracks_are_fetched_once_into_the_cache() {
+    let seen: Seen = Arc::default();
+    let url = server(Arc::clone(&seen));
+    let mut settings = settings(&url);
+    settings.from_server = true;
+    let library = read_plex_library(&settings).expect("read");
+    let first = library.tracks[0].path.clone();
+    assert_eq!(first, "plex:/library/parts/900/17/file.flac");
+    assert!(is_plex_track(&first));
+    assert_eq!(
+        library.playlists[0].tracks,
+        vec!["plex:/library/parts/5/17/file.mp3", first.as_str()]
+    );
+    let warnings = library.warnings.join("\n");
+    assert!(warnings.contains("cache of up to 10 GB"), "{warnings}");
+    assert!(!warnings.contains("not reachable"), "{warnings}");
+
+    let cache =
+        std::env::temp_dir().join(format!("djcraft-plex-cache-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&cache);
+    let fetches = |seen: &Seen| {
+        seen.lock()
+            .expect("seen")
+            .iter()
+            .filter(|(path, _)| path.starts_with("/library/parts/"))
+            .count()
+    };
+    let file = fetch_plex_track(&settings, &first, &cache).expect("fetch");
+    assert_eq!(file, cache.join("900-17.flac"));
+    assert_eq!(std::fs::read(&file).expect("cached"), b"AUDIO-BYTES");
+    assert_eq!(fetches(&seen), 1);
+    assert_eq!(
+        fetch_plex_track(&settings, &first, &cache).expect("again"),
+        file
+    );
+    assert_eq!(fetches(&seen), 1, "the second load comes from the cache");
+    let left: Vec<_> = std::fs::read_dir(&cache).expect("dir").flatten().collect();
+    assert_eq!(left.len(), 1, "no partial file stays behind");
+
+    // A missing track fails and leaves nothing; odd addresses never reach the server.
+    assert!(fetch_plex_track(&settings, "plex:/library/parts/1/2/file.mp3", &cache).is_err());
+    for bad in [
+        "plex:/library/sections",
+        "plex:/library/parts/1/2/../x.mp3",
+        "plex:/library/parts/1/2/file.mp3?x=1",
+        "plex:/library/parts/a/2/file.mp3",
+        "C:\\Music\\a.mp3",
+    ] {
+        let error = fetch_plex_track(&settings, bad, &cache)
+            .expect_err(bad)
+            .to_string();
+        assert!(error.contains("is not a Plex track"), "{error}");
+    }
+    assert_eq!(fetches(&seen), 2);
+    assert_eq!(std::fs::read_dir(&cache).expect("dir").count(), 1);
+
+    // Over the limit the oldest file goes, the one just fetched stays.
+    std::fs::write(cache.join("1-1.mp3"), vec![0u8; 64]).expect("write");
+    prune_cache(&cache, 20, &cache.join("1-1.mp3"));
+    assert!(cache.join("1-1.mp3").is_file());
+    assert!(!file.is_file());
+    let _ = std::fs::remove_dir_all(&cache);
+
+    assert_eq!(
+        local_audio_path("D:\\Music\\a.mp3").expect("plain"),
+        PathBuf::from("D:\\Music\\a.mp3")
+    );
 }

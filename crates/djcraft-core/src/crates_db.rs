@@ -849,8 +849,8 @@ impl CrateStore {
                 |r| r.get(0),
             )
             .map_err(|e| DjError::Deck(format!("Track {track_id} not found: {e}")))?;
-        let path = Path::new(&path_str);
-        let decoded = decode_audio_file(path).map_err(DjError::Deck)?;
+        let path = crate::local_audio_path(&path_str)?;
+        let decoded = decode_audio_file(&path).map_err(DjError::Deck)?;
         let grid = detect_beatgrid(&decoded);
         let now = Utc::now().to_rfc3339();
         self.conn
@@ -1424,7 +1424,8 @@ impl CrateStore {
             .iter()
             .filter_map(|t| {
                 let p = PathBuf::from(&t.path);
-                if p.is_file() {
+                // Server tracks are fetched into the cache by the worker that analyses them.
+                if p.is_file() || crate::is_plex_track(&t.path) {
                     Some((t.id, p))
                 } else {
                     None
@@ -1454,7 +1455,10 @@ impl CrateStore {
                 let out_ref = &results;
                 s.spawn(move || {
                     for (tid, path) in chunk {
-                        if let Ok(decoded) = djcraft_audio::dsp::decode_audio_file(path) {
+                        let Ok(path) = crate::local_audio_path(&path.to_string_lossy()) else {
+                            continue;
+                        };
+                        if let Ok(decoded) = djcraft_audio::dsp::decode_audio_file(&path) {
                             let analysis = djcraft_audio::analyze_track_full(&decoded);
                             if let Ok(mut g) = out_ref.lock() {
                                 g.push((

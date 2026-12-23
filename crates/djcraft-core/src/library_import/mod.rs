@@ -262,7 +262,7 @@ impl CrateStore {
             if path.trim().is_empty() {
                 continue;
             }
-            if !Path::new(&path).exists() {
+            if !plex::is_plex_track(&path) && !Path::new(&path).exists() {
                 outcome.missing_files += 1;
             }
             let existing = self

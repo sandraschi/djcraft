@@ -20,6 +20,7 @@ pub mod lighting;
 pub mod link;
 pub mod midi;
 pub mod mixxxxx_osc;
+pub mod music_sources;
 pub mod rekordbox_xml;
 pub mod smart_crates;
 pub mod traktor_nml;
@@ -54,8 +55,9 @@ pub use ipc::{
     IpcRequest, IpcResponse,
 };
 pub use library_import::plex::{
-    plex_music_sections, plex_server_version, read_plex_library, PlexSection, PlexSettings,
-    PLEX_LOCAL_URL, PLEX_TOKEN_ENV,
+    fetch_plex_track, is_plex_track, local_audio_path, plex_cache_dir, plex_music_sections,
+    plex_server_version, read_plex_library, PlexSection, PlexSettings, PLEX_CACHE_DEFAULT_GB,
+    PLEX_LOCAL_URL, PLEX_TOKEN_ENV, PLEX_TRACK_PREFIX,
 };
 pub use library_import::{
     read_library, ImportOptions, ImportOutcome, ImportedCue, ImportedLibrary, ImportedPlaylist,
@@ -76,6 +78,10 @@ pub use midi::{
 pub use mixxxxx_osc::{
     encode_osc_message, ping_mixxxxx, resolve_mixxxxx_binary, send_deck_video_controls,
     MixxxxxConfig, MixxxxxPingResult, MixxxxxVideoControls, OscArg,
+};
+pub use music_sources::{
+    cache_usage, clear_cache, music_sources, MusicSource, SourceKind, SourceStatus,
+    MUSIC_SOURCES_SURVEYED,
 };
 pub use rekordbox_xml::{
     decode_rekordbox_location, encode_rekordbox_location, encode_rekordbox_xml,
