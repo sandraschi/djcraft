@@ -6,10 +6,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use egui::{pos2, ColorImage, Rect};
+use egui::{pos2, vec2, ColorImage, Rect};
 use serde::{Deserialize, Serialize};
 
-use crate::skins::{KnobArt, SkinArt};
+use crate::skin_draw::{KnobArt, PadArt, Piece, PlatterArt, SkinArt, Sliced, SlideArt};
 
 /// File name of the image in a skin folder.
 pub(crate) const ATLAS_FILE: &str = "atlas.png";
@@ -19,12 +19,45 @@ const MAX_ATLAS_SIDE: usize = 4096;
 
 /// `[x, y, width, height]` in atlas pixels.
 type Region = [u32; 4];
+/// Border widths `[left, top, right, bottom]` in atlas pixels.
+type Slice = [u32; 4];
+
+fn default_scale() -> f32 {
+    2.0
+}
 
 /// The `art` part of a skin file.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ArtDoc {
+    /// Atlas pixels per point at 100% zoom, for everything that is drawn at its own size.
+    #[serde(default = "default_scale")]
+    pub(crate) scale: f32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) knob: Option<KnobDoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) fader: Option<SlideDoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) crossfader: Option<SlideDoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) pad: Option<PadDoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) platter: Option<PlatterDoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) card: Option<CardDoc>,
+}
+
+impl Default for ArtDoc {
+    fn default() -> Self {
+        Self {
+            scale: default_scale(),
+            knob: None,
+            fader: None,
+            crossfader: None,
+            pad: None,
+            platter: None,
+            card: None,
+        }
+    }
 }
 
 /// A rotary knob: `body` stays still, `pointer` (drawn pointing up) turns with the value.
@@ -35,30 +68,112 @@ pub(crate) struct KnobDoc {
     pub(crate) pointer: Region,
 }
 
+/// A channel fader or the crossfader: `track` stretches along the travel between the
+/// borders of `track_slice`, `cap` is drawn at its own size.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct SlideDoc {
+    pub(crate) track: Region,
+    #[serde(default)]
+    pub(crate) track_slice: Slice,
+    pub(crate) cap: Region,
+}
+
+/// A performance pad, in greys: each state is multiplied by the colour of the pad.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct PadDoc {
+    pub(crate) off: Region,
+    pub(crate) on: Region,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) hover: Option<Region>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) pressed: Option<Region>,
+    #[serde(default)]
+    pub(crate) slice: Slice,
+}
+
+/// A jog platter: `disc` turns (its mark points right), `overlay` lies still on top.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct PlatterDoc {
+    pub(crate) disc: Region,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) overlay: Option<Region>,
+}
+
+/// The background of cards, in place of fill, border and shadow.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct CardDoc {
+    pub(crate) fill: Region,
+    #[serde(default)]
+    pub(crate) slice: Slice,
+}
+
 /// Art of a skin, read and checked, ready to become a texture.
 #[derive(Debug, Clone)]
 pub(crate) struct LoadedArt {
     pub(crate) atlas: Arc<ColorImage>,
-    knob: Option<(Rect, Rect)>,
+    /// The regions, with no texture set yet.
+    pub(crate) art: SkinArt,
 }
 
-/// The region in texture coordinates (0..1), or why it is not usable.
-fn uv(name: &str, region: Region, size: [usize; 2]) -> Result<Rect, String> {
-    let [x, y, w, h] = region.map(|v| v as usize);
-    if w == 0 || h == 0 {
-        return Err(format!("art {name}: the region is empty"));
+/// Turns the regions of a skin file into what the painters use.
+struct Reader {
+    size: [usize; 2],
+    scale: f32,
+}
+
+impl Reader {
+    /// The region in texture coordinates (0..1), or why it is not usable.
+    fn uv(&self, name: &str, region: Region) -> Result<Rect, String> {
+        let [x, y, w, h] = region.map(|v| v as usize);
+        if w == 0 || h == 0 {
+            return Err(format!("art {name}: the region is empty"));
+        }
+        if x + w > self.size[0] || y + h > self.size[1] {
+            return Err(format!(
+                "art {name}: [{x}, {y}, {w}, {h}] reaches outside the {} x {} image",
+                self.size[0], self.size[1]
+            ));
+        }
+        let (sx, sy) = (self.size[0] as f32, self.size[1] as f32);
+        Ok(Rect::from_min_max(
+            pos2(x as f32 / sx, y as f32 / sy),
+            pos2((x + w) as f32 / sx, (y + h) as f32 / sy),
+        ))
     }
-    if x + w > size[0] || y + h > size[1] {
-        return Err(format!(
-            "art {name}: [{x}, {y}, {w}, {h}] reaches outside the {} x {} image",
-            size[0], size[1]
-        ));
+
+    fn points(&self, region: Region) -> egui::Vec2 {
+        vec2(region[2] as f32, region[3] as f32) / self.scale
     }
-    let (sx, sy) = (size[0] as f32, size[1] as f32);
-    Ok(Rect::from_min_max(
-        pos2(x as f32 / sx, y as f32 / sy),
-        pos2((x + w) as f32 / sx, (y + h) as f32 / sy),
-    ))
+
+    fn piece(&self, name: &str, region: Region) -> Result<Piece, String> {
+        Ok(Piece {
+            uv: self.uv(name, region)?,
+            size: self.points(region),
+        })
+    }
+
+    fn sliced(&self, name: &str, region: Region, slice: Slice) -> Result<Sliced, String> {
+        let uv = self.uv(name, region)?;
+        let [left, top, right, bottom] = slice;
+        if left + right >= region[2] || top + bottom >= region[3] {
+            return Err(format!(
+                "art {name}: the slice borders {slice:?} leave no middle in a {} x {} region",
+                region[2], region[3]
+            ));
+        }
+        Ok(Sliced {
+            uv,
+            size: self.points(region),
+            border: slice.map(|v| v as f32 / self.scale),
+        })
+    }
+
+    fn slide(&self, name: &str, doc: &SlideDoc) -> Result<SlideArt, String> {
+        Ok(SlideArt {
+            track: self.sliced(&format!("{name}.track"), doc.track, doc.track_slice)?,
+            cap: self.piece(&format!("{name}.cap"), doc.cap)?,
+        })
+    }
 }
 
 /// Checks `doc` against the decoded image.
@@ -70,16 +185,50 @@ pub(crate) fn check_art(doc: &ArtDoc, atlas: ColorImage) -> Result<LoadedArt, St
             size[0], size[1]
         ));
     }
-    let knob = match &doc.knob {
-        Some(knob) => Some((
-            uv("knob.body", knob.body, size)?,
-            uv("knob.pointer", knob.pointer, size)?,
-        )),
-        None => None,
+    if !(1.0..=4.0).contains(&doc.scale) {
+        return Err(format!("art scale {} is not between 1 and 4", doc.scale));
+    }
+    let read = Reader {
+        size,
+        scale: doc.scale,
     };
+    let mut art = SkinArt::default();
+    if let Some(knob) = &doc.knob {
+        art.knob = Some(KnobArt {
+            body: read.uv("knob.body", knob.body)?,
+            pointer: read.uv("knob.pointer", knob.pointer)?,
+        });
+    }
+    if let Some(fader) = &doc.fader {
+        art.fader = Some(read.slide("fader", fader)?);
+    }
+    if let Some(crossfader) = &doc.crossfader {
+        art.crossfader = Some(read.slide("crossfader", crossfader)?);
+    }
+    if let Some(pad) = &doc.pad {
+        let state = |name: &str, region: Region| read.sliced(name, region, pad.slice);
+        art.pad = Some(PadArt {
+            off: state("pad.off", pad.off)?,
+            on: state("pad.on", pad.on)?,
+            hover: pad.hover.map(|r| state("pad.hover", r)).transpose()?,
+            pressed: pad.pressed.map(|r| state("pad.pressed", r)).transpose()?,
+        });
+    }
+    if let Some(platter) = &doc.platter {
+        art.platter = Some(PlatterArt {
+            disc: read.uv("platter.disc", platter.disc)?,
+            overlay: platter
+                .overlay
+                .map(|r| read.uv("platter.overlay", r))
+                .transpose()?,
+        });
+    }
+    if let Some(card) = &doc.card {
+        art.card = Some(read.sliced("card.fill", card.fill, card.slice)?);
+    }
     Ok(LoadedArt {
         atlas: Arc::new(atlas),
-        knob,
+        art,
     })
 }
 
@@ -105,116 +254,9 @@ impl LoadedArt {
     /// What the controls paint with, once the atlas is the texture `texture`.
     pub(crate) fn with_texture(&self, texture: egui::TextureId) -> SkinArt {
         SkinArt {
-            knob: self.knob.map(|(body, pointer)| KnobArt {
-                texture,
-                body,
-                pointer,
-            }),
+            texture,
+            ..self.art
         }
-    }
-}
-
-// --- The sample skin ---------------------------------------------------------------------
-
-/// Side of one cell of the sample atlas. A knob cap is 34 points, so this stays sharp up to
-/// about 375% (zoom times screen scale).
-const CELL: usize = 128;
-
-/// Coverage-weighted colour of one pixel from a 4 x 4 grid of samples. `shade` gets the
-/// position relative to the cell centre in cap radii (-1..1) and gives straight RGBA.
-fn sample_pixel(px: usize, py: usize, shade: &dyn Fn(f32, f32) -> [f32; 4]) -> [u8; 4] {
-    const GRID: usize = 4;
-    let half = CELL as f32 / 2.0;
-    let mut sum = [0.0_f32; 4];
-    for sy in 0..GRID {
-        for sx in 0..GRID {
-            let x = (px as f32 + (sx as f32 + 0.5) / GRID as f32 - half) / half;
-            let y = (py as f32 + (sy as f32 + 0.5) / GRID as f32 - half) / half;
-            let [r, g, b, a] = shade(x, y);
-            sum[0] += r * a;
-            sum[1] += g * a;
-            sum[2] += b * a;
-            sum[3] += a;
-        }
-    }
-    if sum[3] <= 0.0 {
-        return [0, 0, 0, 0];
-    }
-    let to_byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    [
-        to_byte(sum[0] / sum[3]),
-        to_byte(sum[1] / sum[3]),
-        to_byte(sum[2] / sum[3]),
-        to_byte(sum[3] / (GRID * GRID) as f32),
-    ]
-}
-
-/// A machined metal cap: knurled grip ring, a groove, a brushed top lit from above.
-fn knob_body(x: f32, y: f32) -> [f32; 4] {
-    let r = (x * x + y * y).sqrt();
-    if r > 0.985 {
-        return [0.0; 4];
-    }
-    let angle = y.atan2(x);
-    // Light from the top left.
-    let lit = (0.5 - 0.5 * (0.45 * x + 0.89 * y)).clamp(0.0, 1.0);
-    let grey = if r > 0.84 {
-        // Grip ring: 40 ridges, darker towards the outer edge.
-        let ridge = 0.5 + 0.5 * (angle * 40.0).cos();
-        let falloff = 1.0 - ((r - 0.84) / 0.145).clamp(0.0, 1.0) * 0.55;
-        (0.10 + 0.20 * ridge * lit + 0.10 * lit) * falloff
-    } else if r > 0.79 {
-        0.035
-    } else {
-        // Brushed top: bright streaks along one axis, as turned metal shows.
-        let streak = (2.0 * angle - 0.9).cos().abs().powf(6.0);
-        let bevel = ((0.79 - r) / 0.06).clamp(0.0, 1.0);
-        let base = 0.20 + 0.26 * lit + 0.30 * streak * (0.35 + 0.65 * lit);
-        base * (0.55 + 0.45 * bevel)
-    };
-    [grey * 0.96, grey, grey * 1.05, 1.0]
-}
-
-/// A white pointer line near the rim, pointing up, with a soft dark edge so it reads on the
-/// bright streaks of the cap.
-fn knob_pointer(x: f32, y: f32) -> [f32; 4] {
-    // Distance to the segment from (0, -0.30) to (0, -0.70).
-    let nearest_y = y.clamp(-0.70, -0.30);
-    let d = (x * x + (y - nearest_y).powi(2)).sqrt();
-    if d < 0.055 {
-        [1.0, 1.0, 1.0, 1.0]
-    } else if d < 0.10 {
-        [0.0, 0.0, 0.0, 0.55 * (1.0 - (d - 0.055) / 0.045)]
-    } else {
-        [0.0; 4]
-    }
-}
-
-/// The atlas of the sample skin: knob body and pointer side by side.
-pub(crate) fn sample_atlas() -> ColorImage {
-    let size = [CELL * 2, CELL];
-    let mut rgba = Vec::with_capacity(size[0] * size[1] * 4);
-    for py in 0..CELL {
-        for px in 0..CELL * 2 {
-            let pixel = if px < CELL {
-                sample_pixel(px, py, &knob_body)
-            } else {
-                sample_pixel(px - CELL, py, &knob_pointer)
-            };
-            rgba.extend_from_slice(&pixel);
-        }
-    }
-    ColorImage::from_rgba_unmultiplied(size, &rgba)
-}
-
-/// The `art` entry that goes with [`sample_atlas`].
-pub(crate) fn sample_art_doc() -> ArtDoc {
-    let cell = CELL as u32;
-    ArtDoc {
-        knob: Some(KnobDoc {
-            body: [0, 0, cell, cell],
-            pointer: [cell, 0, cell, cell],
-        }),
     }
 }
 
@@ -235,55 +277,84 @@ pub(crate) fn write_atlas(dir: &Path, image: &ColorImage) -> Result<(), String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::skin_sample::{sample_art_doc, sample_atlas};
+    use egui::Color32;
+
+    fn atlas() -> ColorImage {
+        sample_atlas(Color32::from_rgb(20, 26, 34), Color32::from_rgb(60, 70, 90))
+    }
 
     #[test]
     fn regions_must_lie_inside_the_image() {
         let doc = sample_art_doc();
-        let art = check_art(&doc, sample_atlas()).expect("sample");
-        let knob = art
-            .with_texture(egui::TextureId::default())
+        let knob = check_art(&doc, atlas())
+            .expect("sample")
+            .art
             .knob
             .expect("knob");
         assert_eq!(
             knob.body,
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(0.5, 1.0))
-        );
-        assert_eq!(
-            knob.pointer,
-            Rect::from_min_max(pos2(0.5, 0.0), pos2(1.0, 1.0))
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(0.25, 1.0 / 3.0))
         );
 
         let mut outside = doc.clone();
-        outside.knob.as_mut().expect("knob").pointer = [200, 0, 128, 128];
-        let error = check_art(&outside, sample_atlas()).expect_err("outside");
+        outside.knob.as_mut().expect("knob").pointer = [450, 0, 128, 128];
+        let error = check_art(&outside, atlas()).expect_err("outside");
         assert!(
-            error.contains("knob.pointer") && error.contains("outside the 256 x 128"),
+            error.contains("knob.pointer") && error.contains("outside the 512 x 384"),
             "{error}"
         );
 
-        let mut empty = doc;
+        let mut empty = doc.clone();
         empty.knob.as_mut().expect("knob").body = [0, 0, 0, 10];
-        assert!(check_art(&empty, sample_atlas())
+        assert!(check_art(&empty, atlas())
             .expect_err("empty")
             .contains("empty"));
 
-        let none = check_art(&ArtDoc::default(), sample_atlas()).expect("no art");
-        assert!(none.with_texture(egui::TextureId::default()).knob.is_none());
+        let none = check_art(&ArtDoc::default(), atlas()).expect("no art").art;
+        assert!(none.knob.is_none() && none.card.is_none() && none.pad.is_none());
     }
 
     #[test]
-    fn the_sample_knob_is_a_round_cap_with_a_pointer_at_the_top() {
-        let atlas = sample_atlas();
-        assert_eq!(atlas.size, [256, 128]);
-        let at = |x: usize, y: usize| atlas.pixels[y * 256 + x];
-        // Body: clear corners, solid centre, brighter towards the light at the top.
-        assert_eq!(at(0, 0).a(), 0);
-        assert_eq!(at(64, 64).a(), 255);
-        assert!(at(64, 40).r() > at(64, 90).r());
-        // Pointer: white near the top centre, nothing at the centre or the bottom.
-        assert_eq!(at(128 + 64, 30).to_array(), [255, 255, 255, 255]);
-        assert_eq!(at(128 + 64, 64).a(), 0);
-        assert_eq!(at(128 + 64, 100).a(), 0);
+    fn slices_and_scale_are_checked() {
+        let doc = sample_art_doc();
+        let mut wide = doc.clone();
+        wide.pad.as_mut().expect("pad").slice = [32, 16, 32, 16];
+        let error = check_art(&wide, atlas()).expect_err("no middle");
+        assert!(
+            error.contains("pad.off") && error.contains("no middle"),
+            "{error}"
+        );
+
+        let mut scaled = doc.clone();
+        scaled.scale = 0.5;
+        assert!(check_art(&scaled, atlas())
+            .expect_err("scale")
+            .contains("scale"));
+
+        // An entry that names a region of its own is reported by its own name.
+        let mut cap = doc;
+        cap.crossfader.as_mut().expect("crossfader").cap = [500, 0, 36, 56];
+        assert!(check_art(&cap, atlas())
+            .expect_err("cap")
+            .contains("crossfader.cap"));
+    }
+
+    #[test]
+    fn art_in_a_skin_file_reads_with_and_without_optional_parts() {
+        let text = r#"{ "pad": { "off": [256, 0, 64, 56], "on": [320, 0, 64, 56] },
+                        "platter": { "disc": [0, 128, 256, 256] } }"#;
+        let doc: ArtDoc = serde_json::from_str(text).expect("parse");
+        assert_eq!(doc.scale, 2.0);
+        let art = check_art(&doc, atlas()).expect("art").art;
+        let pad = art.pad.expect("pad");
+        assert!(pad.hover.is_none() && pad.pressed.is_none());
+        assert_eq!(pad.off.border, [0.0; 4]);
+        assert!(art.platter.expect("platter").overlay.is_none());
+        // The sample survives being written as JSON and read back.
+        let sample = sample_art_doc();
+        let json = serde_json::to_string(&sample).expect("write");
+        assert_eq!(serde_json::from_str::<ArtDoc>(&json).expect("read"), sample);
     }
 
     #[test]
@@ -295,12 +366,12 @@ mod tests {
         assert!(load_art(&dir, &doc)
             .expect_err("no file")
             .starts_with(ATLAS_FILE));
-        write_atlas(&dir, &sample_atlas()).expect("write");
+        write_atlas(&dir, &atlas()).expect("write");
         let art = load_art(&dir, &doc).expect("read");
-        assert_eq!(art.atlas.size, [256, 128]);
+        assert_eq!(art.atlas.size, [512, 384]);
         // Fully opaque and fully clear pixels come back exactly.
-        let sample = sample_atlas();
-        for at in [0, 64 * 256 + 64, 30 * 256 + 192] {
+        let sample = atlas();
+        for at in [0, 64 * 512 + 64, 30 * 512 + 192] {
             assert_eq!(art.atlas.pixels[at], sample.pixels[at], "pixel {at}");
         }
         std::fs::write(dir.join(ATLAS_FILE), b"not a png").expect("write");

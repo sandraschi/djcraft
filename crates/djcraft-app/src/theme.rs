@@ -34,6 +34,18 @@ pub fn card_frame<R>(
 ) -> egui::InnerResponse<R> {
     let decor = palette.decor;
     let alpha = (decor.card_opacity.clamp(0.45, 1.0) * 255.0).round() as u8;
+    if let Some(card) = palette.art.card {
+        // The skin brings its own plate: it stands in for fill, border, shadow and ornaments.
+        let slot = ui.painter().add(egui::Shape::Noop);
+        let inner = Frame::new()
+            .inner_margin(Margin::same(9))
+            .show(ui, add_contents);
+        let tint = Color32::from_white_alpha(alpha);
+        let plate =
+            crate::skin_draw::sliced_shape(palette.art.texture, inner.response.rect, &card, tint);
+        ui.painter().set(slot, plate);
+        return inner;
+    }
     let fill = Color32::from_rgba_unmultiplied(
         palette.card_fill.r(),
         palette.card_fill.g(),

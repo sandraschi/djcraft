@@ -5,6 +5,7 @@
 use djcraft_audio::DeckState;
 use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 
+use crate::skin_draw::{paint_piece, paint_rotated, paint_sliced, SkinArt};
 use crate::skins::SkinPalette;
 use crate::widgets::{HotCueBehavior, HotCueMeta, PadGridAction, CUE_COLOR_SWATCHES};
 
@@ -122,8 +123,8 @@ pub fn rotary_knob(
             // Cap and pointer from the skin image; the value arc above stays painted, so it
             // keeps the colour of its deck.
             let cap = egui::Rect::from_center_size(center, Vec2::splat(radius * 2.0));
-            painter.image(art.texture, cap, art.body, Color32::WHITE);
-            let mut pointer = egui::Mesh::with_texture(art.texture);
+            painter.image(palette.art.texture, cap, art.body, Color32::WHITE);
+            let mut pointer = egui::Mesh::with_texture(palette.art.texture);
             pointer.add_rect_with_uv(cap, art.pointer, Color32::WHITE);
             // The pointer is drawn pointing up, which is -90 degrees on screen.
             pointer.rotate(
@@ -251,8 +252,24 @@ pub fn vertical_fader(
         }
 
         // Recessed fader slot
-        let slot = Rect::from_center_size(Pos2::new(cx, rect.center().y), Vec2::new(6.0, track_h));
-        painter.rect_filled(slot, CornerRadius::same(3), palette.fader_slot);
+        if let Some(art) = palette.art.fader {
+            // The track image reaches a little past both ends of the travel.
+            let slot = Rect::from_center_size(
+                Pos2::new(cx, rect.center().y),
+                Vec2::new(art.track.size.x, track_h + 8.0),
+            );
+            paint_sliced(
+                &painter,
+                palette.art.texture,
+                slot,
+                &art.track,
+                Color32::WHITE,
+            );
+        } else {
+            let slot =
+                Rect::from_center_size(Pos2::new(cx, rect.center().y), Vec2::new(6.0, track_h));
+            painter.rect_filled(slot, CornerRadius::same(3), palette.fader_slot);
+        }
 
         // Active fill bar below cap
         let norm = ((*value - min) / (max - min).max(1e-9)).clamp(0.0, 1.0) as f32;
@@ -261,21 +278,30 @@ pub fn vertical_fader(
         painter.rect_filled(fill, CornerRadius::same(2), accent);
 
         // Brushed metallic fader cap
-        let cap = Rect::from_center_size(Pos2::new(cx, cap_y), Vec2::new(26.0, 14.0));
-        painter.rect(
-            cap,
-            CornerRadius::same(3),
-            palette.fader_cap,
-            Stroke::new(1.2, palette.canvas),
-            StrokeKind::Inside,
-        );
-        painter.line_segment(
-            [
-                Pos2::new(cap.left() + 3.0, cap_y),
-                Pos2::new(cap.right() - 3.0, cap_y),
-            ],
-            Stroke::new(2.0, palette.canvas),
-        );
+        if let Some(art) = palette.art.fader {
+            paint_piece(
+                &painter,
+                palette.art.texture,
+                Pos2::new(cx, cap_y),
+                &art.cap,
+            );
+        } else {
+            let cap = Rect::from_center_size(Pos2::new(cx, cap_y), Vec2::new(26.0, 14.0));
+            painter.rect(
+                cap,
+                CornerRadius::same(3),
+                palette.fader_cap,
+                Stroke::new(1.2, palette.canvas),
+                StrokeKind::Inside,
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(cap.left() + 3.0, cap_y),
+                    Pos2::new(cap.right() - 3.0, cap_y),
+                ],
+                Stroke::new(2.0, palette.canvas),
+            );
+        }
 
         ui.label(
             egui::RichText::new(label)
@@ -322,8 +348,19 @@ pub fn club_crossfader(
     let cy = rect.center().y;
 
     // Recessed rail + center zero marker
-    let rail = Rect::from_center_size(rect.center(), Vec2::new(span + 8.0, 8.0));
-    painter.rect_filled(rail, CornerRadius::same(4), palette.fader_slot);
+    if let Some(art) = palette.art.crossfader {
+        let rail = Rect::from_center_size(rect.center(), Vec2::new(span + 8.0, art.track.size.y));
+        paint_sliced(
+            &painter,
+            palette.art.texture,
+            rail,
+            &art.track,
+            Color32::WHITE,
+        );
+    } else {
+        let rail = Rect::from_center_size(rect.center(), Vec2::new(span + 8.0, 8.0));
+        painter.rect_filled(rail, CornerRadius::same(4), palette.fader_slot);
+    }
     painter.line_segment(
         [
             Pos2::new(rect.center().x, rect.top() + 3.0),
@@ -351,21 +388,30 @@ pub fn club_crossfader(
     // Crossfader cap
     let norm = ((*value + 1.0) * 0.5).clamp(0.0, 1.0) as f32;
     let cap_x = left_x + norm * span;
-    let cap = Rect::from_center_size(Pos2::new(cap_x, cy), Vec2::new(18.0, 26.0));
-    painter.rect(
-        cap,
-        CornerRadius::same(3),
-        palette.fader_cap,
-        Stroke::new(1.5, palette.canvas),
-        StrokeKind::Inside,
-    );
-    painter.line_segment(
-        [
-            Pos2::new(cap_x, cap.top() + 3.0),
-            Pos2::new(cap_x, cap.bottom() - 3.0),
-        ],
-        Stroke::new(2.0, palette.canvas),
-    );
+    if let Some(art) = palette.art.crossfader {
+        paint_piece(
+            &painter,
+            palette.art.texture,
+            Pos2::new(cap_x, cy),
+            &art.cap,
+        );
+    } else {
+        let cap = Rect::from_center_size(Pos2::new(cap_x, cy), Vec2::new(18.0, 26.0));
+        painter.rect(
+            cap,
+            CornerRadius::same(3),
+            palette.fader_cap,
+            Stroke::new(1.5, palette.canvas),
+            StrokeKind::Inside,
+        );
+        painter.line_segment(
+            [
+                Pos2::new(cap_x, cap.top() + 3.0),
+                Pos2::new(cap_x, cap.bottom() - 3.0),
+            ],
+            Stroke::new(2.0, palette.canvas),
+        );
+    }
 
     ControlResponse { changed, committed }
 }
@@ -408,18 +454,32 @@ pub fn performance_pads_grid(
                 let is_on = active[idx];
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(62.0, 28.0), Sense::click());
                 let painter = ui.painter_at(rect);
-                let fill = if is_on {
-                    Color32::from_rgba_unmultiplied(pad_col.r(), pad_col.g(), pad_col.b(), 205)
+                if let Some(art) = palette.art.pad {
+                    // One grey image per state, multiplied by the colour of the pad.
+                    let state = if resp.is_pointer_button_down_on() {
+                        art.pressed.unwrap_or(art.on)
+                    } else if is_on {
+                        art.on
+                    } else if resp.hovered() {
+                        art.hover.unwrap_or(art.off)
+                    } else {
+                        art.off
+                    };
+                    paint_sliced(&painter, palette.art.texture, rect, &state, pad_col);
                 } else {
-                    Color32::from_rgba_unmultiplied(pad_col.r(), pad_col.g(), pad_col.b(), 44)
-                };
-                painter.rect(
-                    rect,
-                    CornerRadius::same(5),
-                    fill,
-                    Stroke::new(if is_on || resp.hovered() { 2.2 } else { 1.3 }, pad_col),
-                    StrokeKind::Inside,
-                );
+                    let fill = if is_on {
+                        Color32::from_rgba_unmultiplied(pad_col.r(), pad_col.g(), pad_col.b(), 205)
+                    } else {
+                        Color32::from_rgba_unmultiplied(pad_col.r(), pad_col.g(), pad_col.b(), 44)
+                    };
+                    painter.rect(
+                        rect,
+                        CornerRadius::same(5),
+                        fill,
+                        Stroke::new(if is_on || resp.hovered() { 2.2 } else { 1.3 }, pad_col),
+                        StrokeKind::Inside,
+                    );
+                }
                 let txt_col = if is_on {
                     Color32::BLACK
                 } else {
@@ -535,8 +595,9 @@ pub fn paint_platter(
     accent: Color32,
     is_playing: bool,
     bpm: Option<f64>,
+    art: &SkinArt,
 ) -> PlatterResponse {
-    paint_platter_sized(ui, angle, accent, is_playing, bpm, 134.0)
+    paint_platter_sized(ui, angle, accent, is_playing, bpm, 134.0, art)
 }
 
 /// Paint an interactive motorized vinyl jog platter at a custom diameter (e.g. 76px compact or 134px full).
@@ -547,6 +608,7 @@ pub fn paint_platter_sized(
     is_playing: bool,
     bpm: Option<f64>,
     diameter: f32,
+    art: &SkinArt,
 ) -> PlatterResponse {
     let diameter = diameter.max(52.0);
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(diameter), Sense::click_and_drag());
@@ -565,7 +627,17 @@ pub fn paint_platter_sized(
     let radius = diameter * 0.462;
     let scale = diameter / 134.0;
 
-    painter.circle_filled(center, radius, Color32::from_rgb(14, 16, 22));
+    let disc_art = art.platter;
+    if let Some(platter) = disc_art {
+        // The disc turns with the record; the overlay (light on the grooves) stays put.
+        let disc = Rect::from_center_size(center, Vec2::splat(radius * 2.0));
+        paint_rotated(&painter, art.texture, disc, platter.disc, angle);
+        if let Some(overlay) = platter.overlay {
+            painter.image(art.texture, disc, overlay, Color32::WHITE);
+        }
+    } else {
+        painter.circle_filled(center, radius, Color32::from_rgb(14, 16, 22));
+    }
     let ring_color = if scratching {
         Color32::from_rgb(255, 255, 255)
     } else if is_playing {
@@ -579,14 +651,23 @@ pub fn paint_platter_sized(
         Stroke::new(if scratching { 3.2 } else { 2.4 }, ring_color),
     );
 
-    let tick_count = if diameter < 96.0 { 16 } else { 24 };
+    let tick_count = match disc_art {
+        Some(_) => 0,
+        None if diameter < 96.0 => 16,
+        None => 24,
+    };
     for i in 0..tick_count {
         let a = angle * 0.5 + (i as f32) * std::f32::consts::TAU / (tick_count as f32);
         let p = center + Vec2::new(a.cos(), a.sin()) * (radius - 4.5 * scale.max(0.65));
         painter.circle_filled(p, (1.4 * scale).max(0.9), Color32::from_rgb(140, 152, 176));
     }
 
-    for r_base in [47.0, 38.0, 30.0] {
+    let grooves: &[f32] = if disc_art.is_some() {
+        &[]
+    } else {
+        &[47.0, 38.0, 30.0]
+    };
+    for &r_base in grooves {
         painter.circle_stroke(
             center,
             r_base * scale,
@@ -615,14 +696,16 @@ pub fn paint_platter_sized(
         Color32::from_rgb(240, 244, 250),
     );
 
-    let dir = Vec2::new(angle.cos(), angle.sin());
-    painter.line_segment(
-        [
-            center + dir * (hub_r + 1.5),
-            center + dir * (radius - 6.0 * scale.max(0.65)),
-        ],
-        Stroke::new((3.2 * scale).max(2.0), accent),
-    );
+    if disc_art.is_none() {
+        let dir = Vec2::new(angle.cos(), angle.sin());
+        painter.line_segment(
+            [
+                center + dir * (hub_r + 1.5),
+                center + dir * (radius - 6.0 * scale.max(0.65)),
+            ],
+            Stroke::new((3.2 * scale).max(2.0), accent),
+        );
+    }
 
     let _ = resp.on_hover_text("Drag platter left/right to vinyl-scratch (forward & reverse)");
     out

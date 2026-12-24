@@ -414,20 +414,7 @@ impl SkinId {
     }
 }
 
-/// Images a skin paints controls with. A control whose entry is `None` paints its shapes.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct SkinArt {
-    pub knob: Option<KnobArt>,
-}
-
-/// A rotary knob from the skin image: `body` stays still, `pointer` turns with the value.
-/// Both are regions in texture coordinates.
-#[derive(Debug, Clone, Copy)]
-pub struct KnobArt {
-    pub texture: egui::TextureId,
-    pub body: egui::Rect,
-    pub pointer: egui::Rect,
-}
+pub use crate::skin_draw::SkinArt;
 
 #[derive(Debug, Clone, Copy)]
 pub struct SkinPalette {

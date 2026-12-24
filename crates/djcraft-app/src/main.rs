@@ -17,8 +17,10 @@ mod set_and_rooms;
 mod settings;
 mod setup;
 mod skin_art;
+mod skin_draw;
 mod skin_files;
 mod skin_files_ui;
+mod skin_sample;
 mod skins;
 mod studio_dock;
 mod theme;
@@ -2423,6 +2425,7 @@ impl DjCraftApp {
                         d.is_playing,
                         eff_bpm,
                         78.0,
+                        &palette.art,
                     );
                     self.orch.deck_mut(deck_id).scratch_velocity = pr.scratch_velocity;
                     if let Some(vel) = pr.scratch_velocity {
@@ -2860,6 +2863,7 @@ impl DjCraftApp {
                         accent,
                         d.is_playing,
                         eff_bpm,
+                        &palette.art,
                     );
                     self.orch.deck_mut(deck_id).scratch_velocity = pr.scratch_velocity;
                     if let Some(vel) = pr.scratch_velocity {

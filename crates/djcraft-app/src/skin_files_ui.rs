@@ -49,24 +49,26 @@ impl DjCraftApp {
         palette
     }
 
-    /// Writes the sample skin with images into the skins folder and gives its id. Its knob
-    /// image is drawn by code (`skin_art::sample_atlas`), so no image file ships with DJCraft.
+    /// Writes the sample skin with images into the skins folder and gives its id. Its
+    /// images are drawn by code (`skin_sample::sample_atlas`), so no image file ships with DJCraft.
     pub(crate) fn write_sample_skin(&mut self) -> Result<String, String> {
-        let id = "sample-steel-knobs";
+        let id = "sample-steel-console";
         let dir = skins_dir()
             .ok_or("No folder for application data")?
             .join(id);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let sample = SkinId::CarbonDeck;
+        let colours = sample.palette();
         let text = skin_text_with_art(
-            "Steel Knobs (sample)",
-            &sample.palette(),
+            "Steel Console (sample)",
+            &colours,
             sample.recommended_decor(),
             sample.recommended_backdrop(),
-            Some(crate::skin_art::sample_art_doc()),
+            Some(crate::skin_sample::sample_art_doc()),
         );
         std::fs::write(dir.join(FOLDER_SKIN_FILE), text).map_err(|e| e.to_string())?;
-        crate::skin_art::write_atlas(&dir, &crate::skin_art::sample_atlas())?;
+        let atlas = crate::skin_sample::sample_atlas(colours.card_fill, colours.card_border);
+        crate::skin_art::write_atlas(&dir, &atlas)?;
         self.reload_skin_files();
         Ok(id.to_string())
     }
@@ -205,8 +207,8 @@ impl DjCraftApp {
             if ui
                 .button("Add the sample skin with images")
                 .on_hover_text(
-                    "Writes the folder sample-steel-knobs with skin.json and atlas.png: knobs \
-                     painted from an image. A start for a skin with images of your own.",
+                    "Writes the folder sample-steel-console with skin.json and atlas.png: knobs, \
+                     faders, pads, platters and cards painted from an image. A start for a skin with images of your own.",
                 )
                 .clicked()
             {
