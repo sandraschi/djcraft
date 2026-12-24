@@ -85,19 +85,39 @@ impl DjCraftApp {
     /// Writes the Warm Vintage (3D) skin: the colours and regions of Warm Vintage with the
     /// atlas that was rendered in Blender and is built into DJCraft.
     pub(crate) fn write_vintage_3d_skin(&mut self) -> Result<String, String> {
-        let text = skin_text_with_art(
+        self.write_vintage_image_skin(
+            crate::skin_vintage::ID_3D,
             crate::skin_vintage::NAME_3D,
+            crate::skin_vintage::ATLAS_3D_PNG,
+        )
+    }
+
+    /// Writes the Warm Vintage (painted) skin: the same, with the atlas an image model
+    /// painted from the rendered pieces.
+    pub(crate) fn write_vintage_painted_skin(&mut self) -> Result<String, String> {
+        self.write_vintage_image_skin(
+            crate::skin_vintage::ID_PAINTED,
+            crate::skin_vintage::NAME_PAINTED,
+            crate::skin_vintage::ATLAS_PAINTED_PNG,
+        )
+    }
+
+    /// A Warm Vintage skin whose atlas is a PNG file built into DJCraft.
+    fn write_vintage_image_skin(
+        &mut self,
+        id: &str,
+        name: &str,
+        png: &[u8],
+    ) -> Result<String, String> {
+        let text = skin_text_with_art(
+            name,
             &crate::skin_vintage::palette(),
             crate::skins::CardDecorStyle::Clean,
             crate::skins::BackdropStyle::Solid,
             Some(crate::skin_vintage::art_doc()),
         );
-        self.write_skin_folder(crate::skin_vintage::ID_3D, &text, |dir| {
-            std::fs::write(
-                dir.join(crate::skin_art::ATLAS_FILE),
-                crate::skin_vintage::ATLAS_3D_PNG,
-            )
-            .map_err(|e| e.to_string())
+        self.write_skin_folder(id, &text, |dir| {
+            std::fs::write(dir.join(crate::skin_art::ATLAS_FILE), png).map_err(|e| e.to_string())
         })
     }
 
@@ -293,6 +313,24 @@ impl DjCraftApp {
                         self.set_file_skin(&id);
                     }
                     Err(e) => self.status_msg = format!("Warm Vintage (3D) skin not written: {e}"),
+                }
+            }
+            if ui
+                .button("Add Warm Vintage (painted)")
+                .on_hover_text(
+                    "Writes the folder warm-vintage-painted: the Warm Vintage skin with its knobs, \
+                     keys, caps and plates painted in gouache by an image model. Replaces the folder \
+                     if it is there.",
+                )
+                .clicked()
+            {
+                match self.write_vintage_painted_skin() {
+                    Ok(id) => {
+                        self.set_file_skin(&id);
+                    }
+                    Err(e) => {
+                        self.status_msg = format!("Warm Vintage (painted) skin not written: {e}")
+                    }
                 }
             }
             if ui.button("Reload").clicked() {

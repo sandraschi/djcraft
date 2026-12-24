@@ -17,6 +17,7 @@ Every non-code asset in this repository is listed here with its author, source a
 | `docs/images/djcraft-lcars.png` | DJCraft contributors | captured from DJCraft | MIT OR Apache-2.0 | LCARS-style skin screenshot |
 | `docs/images/djcraft-settings.png` | DJCraft contributors | captured from DJCraft | MIT OR Apache-2.0 | Settings window screenshot |
 | `crates/djcraft-app/assets/skins/warm-vintage-3d/atlas.png` | DJCraft contributors | rendered in Blender by `tools/skin-art/warm_vintage_3d.py`, which models every piece from numbers and reads no file | MIT OR Apache-2.0 | atlas of the skin Warm Vintage (3D), built into the application |
+| `crates/djcraft-app/assets/skins/warm-vintage-painted/atlas.png` | DJCraft contributors | made by `tools/skin-art/warm_vintage_painted.py`: every piece of the Warm Vintage (3D) atlas repainted by the image model FLUX.2 klein 4B (Black Forest Labs, Apache-2.0) run locally in ComfyUI, from that piece and a text prompt alone; outlines, pointer, tracks and overlay are those of the 3D atlas | MIT OR Apache-2.0 | atlas of the skin Warm Vintage (painted), built into the application; made with an image model |
 
 ## Third-party code (ported)
 

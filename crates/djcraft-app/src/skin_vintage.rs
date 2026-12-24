@@ -19,6 +19,15 @@ pub(crate) const NAME_3D: &str = "Warm Vintage (3D)";
 /// The rendered atlas, as the PNG file the script wrote.
 pub(crate) const ATLAS_3D_PNG: &[u8] = include_bytes!("../assets/skins/warm-vintage-3d/atlas.png");
 
+/// The same skin painted: `tools/skin-art/warm_vintage_painted.py` hands every rendered
+/// piece to an image model (FLUX.2 klein 4B in ComfyUI) to repaint in gouache and keeps
+/// the outlines, so regions and colours are again those of the vector set.
+pub(crate) const ID_PAINTED: &str = "warm-vintage-painted";
+pub(crate) const NAME_PAINTED: &str = "Warm Vintage (painted)";
+/// The painted atlas, as the PNG file the script wrote.
+pub(crate) const ATLAS_PAINTED_PNG: &[u8] =
+    include_bytes!("../assets/skins/warm-vintage-painted/atlas.png");
+
 const WIDTH: usize = 1024;
 const HEIGHT: usize = 640;
 
@@ -435,7 +444,16 @@ mod tests {
 
     #[test]
     fn the_rendered_atlas_fits_the_same_regions_and_keeps_text_readable() {
-        let png = image::load_from_memory_with_format(ATLAS_3D_PNG, image::ImageFormat::Png)
+        check_built_in_atlas(ATLAS_3D_PNG);
+    }
+
+    #[test]
+    fn the_painted_atlas_fits_the_same_regions_and_keeps_text_readable() {
+        check_built_in_atlas(ATLAS_PAINTED_PNG);
+    }
+
+    fn check_built_in_atlas(bytes: &[u8]) {
+        let png = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
             .expect("png")
             .to_rgba8();
         let size = [png.width() as usize, png.height() as usize];

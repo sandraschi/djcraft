@@ -107,6 +107,9 @@ struct Args {
     /// Write the Warm Vintage (3D) skin, rendered in Blender, into the skins folder and use it for this run.
     #[arg(long)]
     vintage_3d_skin: bool,
+    /// Write the Warm Vintage (painted) skin, painted by an image model, into the skins folder and use it for this run.
+    #[arg(long)]
+    vintage_painted_skin: bool,
     /// Open the Music Sources window at start.
     #[arg(long)]
     music_sources: bool,
@@ -4991,6 +4994,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = app.apply_file_skin(&id);
             }
             Err(e) => eprintln!("Warm Vintage (3D) skin not written: {e}"),
+        }
+    }
+    if args.vintage_painted_skin {
+        match app.write_vintage_painted_skin() {
+            Ok(id) => {
+                let _ = app.apply_file_skin(&id);
+            }
+            Err(e) => eprintln!("Warm Vintage (painted) skin not written: {e}"),
         }
     }
     if args.four_deck {
