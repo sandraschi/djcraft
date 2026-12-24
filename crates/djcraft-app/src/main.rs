@@ -17,6 +17,7 @@ mod set_and_rooms;
 mod settings;
 mod setup;
 mod skin_art;
+mod skin_button;
 mod skin_draw;
 mod skin_files;
 mod skin_files_ui;
@@ -54,6 +55,7 @@ use djcraft_core::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use skin_button::SkinButton;
 use skins::{paint_backdrop, BackdropStyle, CardDecorConfig, CardDecorStyle, SkinId, SkinPalette};
 use video::{
     apply_deck_video_fx, composite_video_frame, rgb_to_color_image, DeckVideoFx, VideoDeckPlayer,
@@ -2476,32 +2478,43 @@ impl DjCraftApp {
                             };
                             if ui
                                 .add(
-                                    egui::Button::new(
+                                    SkinButton::new(
+                                        &palette.art,
                                         egui::RichText::new(play_lbl).strong().color(play_fg),
                                     )
                                     .small()
-                                    .fill(play_fill),
+                                    .fill(play_fill)
+                                    .lit(true),
                                 )
                                 .clicked()
                             {
                                 self.dispatch_and_report(Command::PlayPause { deck: deck_id });
                             }
-                            if ui.small_button("CUE").clicked() {
+                            if ui
+                                .add(SkinButton::new(&palette.art, "CUE").small())
+                                .clicked()
+                            {
                                 self.dispatch_and_report(Command::CueReturn { deck: deck_id });
                             }
-                            let pfl_btn = egui::Button::new("PFL").small().fill(if d.pfl_cue {
-                                egui::Color32::from_rgb(245, 158, 11)
-                            } else {
-                                palette.card_fill
-                            });
+                            let pfl_btn = SkinButton::new(&palette.art, "PFL")
+                                .small()
+                                .lit(d.pfl_cue)
+                                .fill(if d.pfl_cue {
+                                    egui::Color32::from_rgb(245, 158, 11)
+                                } else {
+                                    palette.card_fill
+                                });
                             if ui.add(pfl_btn).clicked() {
                                 self.dispatch_and_report(Command::TogglePflCue { deck: deck_id });
                             }
                             let kl = if d.keylock { "KEYLOCK" } else { "VINYL" };
-                            if ui.small_button(kl).clicked() {
+                            if ui.add(SkinButton::new(&palette.art, kl).small()).clicked() {
                                 self.dispatch_and_report(Command::ToggleKeylock { deck: deck_id });
                             }
-                            if ui.small_button("LOAD").clicked() {
+                            if ui
+                                .add(SkinButton::new(&palette.art, "LOAD").small())
+                                .clicked()
+                            {
                                 self.load_audio_file_dialog(deck_id);
                             }
                         });
@@ -2516,7 +2529,8 @@ impl DjCraftApp {
                                 } else {
                                     format!("+{}", pad + 1)
                                 };
-                                let btn = egui::Button::new(
+                                let btn = SkinButton::new(
+                                    &palette.art,
                                     egui::RichText::new(lbl).small().color(if has_cue {
                                         egui::Color32::WHITE
                                     } else {
@@ -2524,6 +2538,7 @@ impl DjCraftApp {
                                     }),
                                 )
                                 .small()
+                                .lit(has_cue)
                                 .fill(if has_cue {
                                     col
                                 } else {
@@ -2533,10 +2548,16 @@ impl DjCraftApp {
                                     self.handle_pad_click(deck_id, pad);
                                 }
                             }
-                            if ui.small_button("L4").clicked() {
+                            if ui
+                                .add(SkinButton::new(&palette.art, "L4").small())
+                                .clicked()
+                            {
                                 self.handle_pad_click(deck_id, 4);
                             }
-                            if ui.small_button("L8").clicked() {
+                            if ui
+                                .add(SkinButton::new(&palette.art, "L8").small())
+                                .clicked()
+                            {
                                 self.handle_pad_click(deck_id, 5);
                             }
                         });
@@ -2797,19 +2818,21 @@ impl DjCraftApp {
                     };
                     if ui
                         .add(
-                            egui::Button::new(
+                            SkinButton::new(
+                                &palette.art,
                                 egui::RichText::new(play_lbl).strong().color(play_fg),
                             )
-                            .fill(play_fill),
+                            .fill(play_fill)
+                            .lit(true),
                         )
                         .clicked()
                     {
                         self.dispatch_and_report(Command::PlayPause { deck: deck_id });
                     }
-                    if ui.button("CUE").clicked() {
+                    if ui.add(SkinButton::new(&palette.art, "CUE")).clicked() {
                         self.dispatch_and_report(Command::CueReturn { deck: deck_id });
                     }
-                    let pfl_btn = egui::Button::new("PFL").small().fill(if d.pfl_cue {
+                    let pfl_btn = SkinButton::new(&palette.art, "PFL").small().lit(d.pfl_cue).fill(if d.pfl_cue {
                         egui::Color32::from_rgb(245, 158, 11)
                     } else {
                         palette.card_fill
@@ -2822,13 +2845,13 @@ impl DjCraftApp {
                         self.dispatch_and_report(Command::TogglePflCue { deck: deck_id });
                     }
                     let kl = if d.keylock { "KEYLOCK" } else { "VINYL" };
-                    if ui.small_button(kl).clicked() {
+                    if ui.add(SkinButton::new(&palette.art, kl).small()).clicked() {
                         self.dispatch_and_report(Command::ToggleKeylock { deck: deck_id });
                     }
-                    if ui.small_button("AUDIO").clicked() {
+                    if ui.add(SkinButton::new(&palette.art, "AUDIO").small()).clicked() {
                         self.load_audio_file_dialog(deck_id);
                     }
-                    if ui.small_button("VIDEO").clicked() {
+                    if ui.add(SkinButton::new(&palette.art, "VIDEO").small()).clicked() {
                         self.load_video_file_dialog(deck_id);
                     }
                 });
@@ -3046,7 +3069,7 @@ impl DjCraftApp {
                             "Separate this deck into 4 stems natively (no Python), starting at the playhead; stems take over live as they are ready"
                         };
                         if ui
-                            .add_enabled(has_audio, egui::Button::new(lbl).small())
+                            .add_enabled(has_audio, SkinButton::new(&palette.art, lbl).small())
                             .on_hover_text(hover)
                             .clicked()
                         {
@@ -4698,24 +4721,31 @@ impl eframe::App for DjCraftApp {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            if ui.small_button("CUE").clicked() {
+                                            if ui
+                                                .add(SkinButton::new(&palette.art, "CUE").small())
+                                                .clicked()
+                                            {
                                                 self.dispatch_and_report(Command::CueReturn {
                                                     deck: deck_id,
                                                 });
                                             }
                                             let lbl = if d.is_playing { "PAUSE" } else { "PLAY" };
-                                            if ui.small_button(lbl).clicked() {
+                                            if ui
+                                                .add(SkinButton::new(&palette.art, lbl).small())
+                                                .clicked()
+                                            {
                                                 self.dispatch_and_report(Command::PlayPause {
                                                     deck: deck_id,
                                                 });
                                             }
-                                            let pfl_btn = egui::Button::new("PFL").small().fill(
-                                                if d.pfl_cue {
+                                            let pfl_btn = SkinButton::new(&palette.art, "PFL")
+                                                .small()
+                                                .lit(d.pfl_cue)
+                                                .fill(if d.pfl_cue {
                                                     egui::Color32::from_rgb(245, 158, 11)
                                                 } else {
                                                     palette.card_fill
-                                                },
-                                            );
+                                                });
                                             if ui.add(pfl_btn).clicked() {
                                                 self.dispatch_and_report(Command::TogglePflCue {
                                                     deck: deck_id,

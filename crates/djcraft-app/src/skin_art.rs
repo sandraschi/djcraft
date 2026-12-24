@@ -9,7 +9,7 @@ use std::sync::Arc;
 use egui::{pos2, vec2, ColorImage, Rect};
 use serde::{Deserialize, Serialize};
 
-use crate::skin_draw::{KnobArt, PadArt, Piece, PlatterArt, SkinArt, Sliced, SlideArt};
+use crate::skin_draw::{ButtonArt, KnobArt, PadArt, Piece, PlatterArt, SkinArt, Sliced, SlideArt};
 
 /// File name of the image in a skin folder.
 pub(crate) const ATLAS_FILE: &str = "atlas.png";
@@ -44,6 +44,8 @@ pub(crate) struct ArtDoc {
     pub(crate) platter: Option<PlatterDoc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) card: Option<CardDoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) button: Option<ButtonDoc>,
 }
 
 impl Default for ArtDoc {
@@ -56,6 +58,7 @@ impl Default for ArtDoc {
             pad: None,
             platter: None,
             card: None,
+            button: None,
         }
     }
 }
@@ -103,6 +106,20 @@ pub(crate) struct PlatterDoc {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct CardDoc {
     pub(crate) fill: Region,
+    #[serde(default)]
+    pub(crate) slice: Slice,
+}
+
+/// A console button: `off`, `hover` and `pressed` are drawn as they are, `on` is in greys
+/// and is multiplied by the colour of the lit button.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct ButtonDoc {
+    pub(crate) off: Region,
+    pub(crate) on: Region,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) hover: Option<Region>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) pressed: Option<Region>,
     #[serde(default)]
     pub(crate) slice: Slice,
 }
@@ -226,6 +243,18 @@ pub(crate) fn check_art(doc: &ArtDoc, atlas: ColorImage) -> Result<LoadedArt, St
     if let Some(card) = &doc.card {
         art.card = Some(read.sliced("card.fill", card.fill, card.slice)?);
     }
+    if let Some(button) = &doc.button {
+        let state = |name: &str, region: Region| read.sliced(name, region, button.slice);
+        art.button = Some(ButtonArt {
+            off: state("button.off", button.off)?,
+            on: state("button.on", button.on)?,
+            hover: button.hover.map(|r| state("button.hover", r)).transpose()?,
+            pressed: button
+                .pressed
+                .map(|r| state("button.pressed", r))
+                .transpose()?,
+        });
+    }
     Ok(LoadedArt {
         atlas: Arc::new(atlas),
         art,
@@ -294,14 +323,14 @@ mod tests {
             .expect("knob");
         assert_eq!(
             knob.body,
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(0.25, 1.0 / 3.0))
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(0.25, 128.0 / 448.0))
         );
 
         let mut outside = doc.clone();
         outside.knob.as_mut().expect("knob").pointer = [450, 0, 128, 128];
         let error = check_art(&outside, atlas()).expect_err("outside");
         assert!(
-            error.contains("knob.pointer") && error.contains("outside the 512 x 384"),
+            error.contains("knob.pointer") && error.contains("outside the 512 x 448"),
             "{error}"
         );
 
@@ -368,7 +397,7 @@ mod tests {
             .starts_with(ATLAS_FILE));
         write_atlas(&dir, &atlas()).expect("write");
         let art = load_art(&dir, &doc).expect("read");
-        assert_eq!(art.atlas.size, [512, 384]);
+        assert_eq!(art.atlas.size, [512, 448]);
         // Fully opaque and fully clear pixels come back exactly.
         let sample = atlas();
         for at in [0, 64 * 512 + 64, 30 * 512 + 192] {
