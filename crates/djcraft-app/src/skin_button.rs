@@ -131,10 +131,15 @@ impl Widget for SkinButton<'_> {
                 response.is_pointer_button_down_on(),
                 ui.is_enabled(),
             );
-            ui.painter().set(
-                slot,
-                sliced_shape(self.art.texture, response.rect, &image, tint),
-            );
+            // A small button has no room above and below its text; the key is drawn a
+            // little larger than the button so its rim does not run into the letters.
+            let rect = if self.small {
+                response.rect.expand2(egui::vec2(1.0, 2.0))
+            } else {
+                response.rect
+            };
+            ui.painter()
+                .set(slot, sliced_shape(self.art.texture, rect, &image, tint));
         }
         response
     }

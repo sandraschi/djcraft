@@ -21,7 +21,9 @@ mod skin_button;
 mod skin_draw;
 mod skin_files;
 mod skin_files_ui;
+mod skin_paint;
 mod skin_sample;
+mod skin_vintage;
 mod skins;
 mod studio_dock;
 mod theme;
@@ -99,6 +101,9 @@ struct Args {
     /// Write the sample skin with images into the skins folder and use it for this run.
     #[arg(long)]
     sample_skin: bool,
+    /// Write the Warm Vintage skin with images into the skins folder and use it for this run.
+    #[arg(long)]
+    vintage_skin: bool,
     /// Open the Music Sources window at start.
     #[arg(long)]
     music_sources: bool,
@@ -4967,6 +4972,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = app.apply_file_skin(&id);
             }
             Err(e) => eprintln!("Sample skin not written: {e}"),
+        }
+    }
+    if args.vintage_skin {
+        match app.write_vintage_skin() {
+            Ok(id) => {
+                let _ = app.apply_file_skin(&id);
+            }
+            Err(e) => eprintln!("Warm Vintage skin not written: {e}"),
         }
     }
     if args.four_deck {
