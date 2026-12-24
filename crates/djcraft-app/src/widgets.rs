@@ -867,14 +867,14 @@ pub fn paint_overview_waveform(
 }
 
 /// Paint a vertical stereo segmented VU level bar.
-pub fn paint_vu_meter(ui: &mut egui::Ui, deck: &DeckState) {
+pub fn paint_vu_meter(ui: &mut egui::Ui, deck: &DeckState, palette: &SkinPalette) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(20.0, 120.0), Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect(
         rect,
         CornerRadius::same(4),
-        Color32::from_rgb(8, 10, 16),
-        Stroke::new(1.0, Color32::from_rgb(44, 52, 72)),
+        palette.meter_well(),
+        Stroke::new(1.0, palette.card_border),
         StrokeKind::Inside,
     );
 
@@ -897,7 +897,7 @@ pub fn paint_vu_meter(ui: &mut egui::Ui, deck: &DeckState) {
         let y_top = y_bot - seg_h + 2.0;
         let active = i < lit;
         let color = if !active {
-            Color32::from_rgb(22, 26, 38)
+            palette.meter_unlit()
         } else if i >= 12 {
             Color32::from_rgb(239, 68, 68)
         } else if i >= 9 {

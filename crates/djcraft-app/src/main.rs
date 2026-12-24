@@ -2435,7 +2435,7 @@ impl DjCraftApp {
                         d.is_playing,
                         eff_bpm,
                         78.0,
-                        &palette.art,
+                        palette,
                     );
                     self.orch.deck_mut(deck_id).scratch_velocity = pr.scratch_velocity;
                     if let Some(vel) = pr.scratch_velocity {
@@ -2894,7 +2894,7 @@ impl DjCraftApp {
                         accent,
                         d.is_playing,
                         eff_bpm,
-                        &palette.art,
+                        palette,
                     );
                     self.orch.deck_mut(deck_id).scratch_velocity = pr.scratch_velocity;
                     if let Some(vel) = pr.scratch_velocity {

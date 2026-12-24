@@ -5,7 +5,7 @@
 use djcraft_audio::DeckState;
 use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 
-use crate::skin_draw::{paint_piece, paint_rotated, paint_sliced, SkinArt};
+use crate::skin_draw::{paint_piece, paint_rotated, paint_sliced};
 use crate::skins::SkinPalette;
 use crate::widgets::{HotCueBehavior, HotCueMeta, PadGridAction, CUE_COLOR_SWATCHES};
 
@@ -595,9 +595,9 @@ pub fn paint_platter(
     accent: Color32,
     is_playing: bool,
     bpm: Option<f64>,
-    art: &SkinArt,
+    palette: &SkinPalette,
 ) -> PlatterResponse {
-    paint_platter_sized(ui, angle, accent, is_playing, bpm, 134.0, art)
+    paint_platter_sized(ui, angle, accent, is_playing, bpm, 134.0, palette)
 }
 
 /// Paint an interactive motorized vinyl jog platter at a custom diameter (e.g. 76px compact or 134px full).
@@ -608,8 +608,9 @@ pub fn paint_platter_sized(
     is_playing: bool,
     bpm: Option<f64>,
     diameter: f32,
-    art: &SkinArt,
+    palette: &SkinPalette,
 ) -> PlatterResponse {
+    let art = &palette.art;
     let diameter = diameter.max(52.0);
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(diameter), Sense::click_and_drag());
     let mut out = PlatterResponse::default();
@@ -642,6 +643,9 @@ pub fn paint_platter_sized(
         Color32::from_rgb(255, 255, 255)
     } else if is_playing {
         accent
+    } else if disc_art.is_some() {
+        // A skin with its own record: the resting ring takes the colour of its borders.
+        palette.card_border
     } else {
         Color32::from_rgb(72, 84, 108)
     };
@@ -676,7 +680,7 @@ pub fn paint_platter_sized(
     }
 
     let hub_r = 22.0 * scale;
-    painter.circle_filled(center, hub_r, Color32::from_rgb(10, 12, 18));
+    painter.circle_filled(center, hub_r, palette.meter_well());
     painter.circle_stroke(center, hub_r, Stroke::new(1.4, accent));
     let bpm_txt = if scratching {
         "SCRATCH".to_string()
@@ -693,7 +697,7 @@ pub fn paint_platter_sized(
         } else {
             (11.5 * scale).max(9.0)
         }),
-        Color32::from_rgb(240, 244, 250),
+        palette.meter_text(),
     );
 
     if disc_art.is_none() {

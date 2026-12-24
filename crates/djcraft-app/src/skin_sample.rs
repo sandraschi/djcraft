@@ -357,6 +357,7 @@ pub(crate) fn sample_art_doc() -> ArtDoc {
         card: Some(CardDoc {
             fill: CARD,
             slice: [24, 24, 24, 24],
+            tile: false,
         }),
         button: Some(ButtonDoc {
             off: BUTTON_OFF,

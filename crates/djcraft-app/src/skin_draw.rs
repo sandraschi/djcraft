@@ -16,6 +16,8 @@ pub struct SkinArt {
     pub pad: Option<PadArt>,
     pub platter: Option<PlatterArt>,
     pub card: Option<Sliced>,
+    /// The card plate is repeated at its own size instead of stretched.
+    pub card_tile: bool,
     pub button: Option<ButtonArt>,
 }
 
@@ -82,6 +84,14 @@ pub struct PlatterArt {
 /// The screen and texture rectangles a nine-slice piece is made of when it fills `rect`.
 /// Borders shrink together when `rect` is smaller than they are; empty parts are left out.
 pub fn slice_quads(rect: Rect, art: &Sliced) -> Vec<(Rect, Rect)> {
+    cells(rect, art)
+        .into_iter()
+        .map(|(_, _, screen, uv)| (screen, uv))
+        .collect()
+}
+
+/// The parts of a nine-slice piece with their column and row (0, 1 or 2).
+fn cells(rect: Rect, art: &Sliced) -> Vec<(usize, usize, Rect, Rect)> {
     let [left, top, right, bottom] = art.border;
     let fit = |a: f32, b: f32, room: f32| {
         let sum = a + b;
@@ -129,10 +139,84 @@ pub fn slice_quads(rect: Rect, art: &Sliced) -> Vec<(Rect, Rect)> {
                 continue;
             }
             let uv = Rect::from_min_max(pos2(us[col], vs[row]), pos2(us[col + 1], vs[row + 1]));
-            quads.push((screen, uv));
+            quads.push((col, row, screen, uv));
         }
     }
     quads
+}
+
+/// Copies of a strip of length `step` laid from `from` to `to`, as (start, end, texture
+/// start, texture end). Every second copy is mirrored, so neighbours always meet in the
+/// same line of the image and no seam shows; the last copy is cut off. A strip too short
+/// to repeat is stretched instead.
+fn runs(from: f32, to: f32, step: f32, u: (f32, f32)) -> Vec<(f32, f32, f32, f32)> {
+    if step < 1.0 || (to - from) / step > 256.0 {
+        return vec![(from, to, u.0, u.1)];
+    }
+    let mut out = Vec::new();
+    let mut start = from;
+    let mut mirrored = false;
+    while start < to - 0.01 {
+        let end = (start + step).min(to);
+        let shown = (u.1 - u.0) * (end - start) / step;
+        out.push(if mirrored {
+            (start, end, u.1, u.1 - shown)
+        } else {
+            (start, end, u.0, u.0 + shown)
+        });
+        start = end;
+        mirrored = !mirrored;
+    }
+    out
+}
+
+/// Like `slice_quads`, but the middle and the edges are repeated at their own size
+/// instead of stretched, so a texture such as wood grain keeps its scale on a big card.
+pub fn tile_quads(rect: Rect, art: &Sliced) -> Vec<(Rect, Rect)> {
+    let [left, top, right, bottom] = art.border;
+    let step = vec2(art.size.x - left - right, art.size.y - top - bottom);
+    let mut quads = Vec::new();
+    for (col, row, screen, uv) in cells(rect, art) {
+        let across = (screen.left(), screen.right(), uv.left(), uv.right());
+        let down = (screen.top(), screen.bottom(), uv.top(), uv.bottom());
+        let xs = if col == 1 {
+            runs(across.0, across.1, step.x, (across.2, across.3))
+        } else {
+            vec![across]
+        };
+        let ys = if row == 1 {
+            runs(down.0, down.1, step.y, (down.2, down.3))
+        } else {
+            vec![down]
+        };
+        for y in &ys {
+            for x in &xs {
+                quads.push((
+                    Rect::from_min_max(pos2(x.0, y.0), pos2(x.1, y.1)),
+                    Rect::from_min_max(pos2(x.2, y.2), pos2(x.3, y.3)),
+                ));
+            }
+        }
+    }
+    quads
+}
+
+/// The card plate `art` filling `rect`: repeated when `tile` is set, stretched otherwise.
+pub fn plate_shape(
+    texture: TextureId,
+    rect: Rect,
+    art: &Sliced,
+    tile: bool,
+    tint: Color32,
+) -> Shape {
+    if !tile {
+        return sliced_shape(texture, rect, art, tint);
+    }
+    let mut mesh = Mesh::with_texture(texture);
+    for (screen, uv) in tile_quads(rect, art) {
+        mesh.add_rect_with_uv(screen, uv, tint);
+    }
+    Shape::mesh(mesh)
 }
 
 /// The nine-slice piece `art` filling `rect`, as one shape.
@@ -218,6 +302,42 @@ mod tests {
         assert_eq!(quads[0].0.width(), 5.0);
         // The whole border of the image is still shown.
         assert!((quads[0].1.right() - 0.6).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_tiled_piece_repeats_its_middle_mirrored_and_cuts_the_last_copy() {
+        // Middle of the piece: 30 x 40 points. Room for the middle: 75 x 40.
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(95.0, 50.0));
+        let quads = tile_quads(rect, &art());
+        // Three copies in the middle column instead of one, in each of three rows.
+        assert_eq!(quads.len(), 3 + 3 * 3 + 3);
+        let middle: Vec<_> = quads
+            .iter()
+            .filter(|(s, _)| s.top() == 5.0 && s.left() >= 10.0 && s.right() <= 85.0)
+            .collect();
+        assert_eq!(middle.len(), 3);
+        let (first, second, third) = (middle[0], middle[1], middle[2]);
+        assert_eq!((first.0.left(), first.0.right()), (10.0, 40.0));
+        assert!((first.1.left() - 0.6).abs() < 1e-6 && (first.1.right() - 0.9).abs() < 1e-6);
+        // The second copy runs backwards: it starts where the first one ended.
+        assert!((second.1.left() - 0.9).abs() < 1e-6 && (second.1.right() - 0.6).abs() < 1e-6);
+        // The third is half a copy, and shows half of the image.
+        assert_eq!((third.0.left(), third.0.right()), (70.0, 85.0));
+        assert!((third.1.left() - 0.6).abs() < 1e-6 && (third.1.right() - 0.75).abs() < 1e-6);
+        // Still no gaps.
+        let area: f32 = quads.iter().map(|(s, _)| s.area()).sum();
+        assert!((area - rect.area()).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_tiled_piece_without_a_middle_is_stretched() {
+        let mut all_border = art();
+        all_border.border = [25.0, 25.0, 25.0, 25.0];
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 200.0));
+        assert_eq!(
+            tile_quads(rect, &all_border),
+            slice_quads(rect, &all_border)
+        );
     }
 
     #[test]

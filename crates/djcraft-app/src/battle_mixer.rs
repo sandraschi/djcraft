@@ -196,7 +196,7 @@ impl super::DjCraftApp {
                     volume: vol_a,
                 });
             }
-            widgets::paint_vu_meter(ui, da);
+            widgets::paint_vu_meter(ui, da, palette);
 
             // Center Master Loudness Knob
             ui.vertical(|ui| {
@@ -249,7 +249,7 @@ impl super::DjCraftApp {
             });
 
             // Deck B VU + Channel Volume Fader
-            widgets::paint_vu_meter(ui, db);
+            widgets::paint_vu_meter(ui, db, palette);
             let mut vol_b = db.volume_fader;
             let fb = widgets::vertical_fader(
                 ui,

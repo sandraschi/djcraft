@@ -482,6 +482,31 @@ impl BackdropStyle {
 }
 
 impl SkinPalette {
+    /// The well that level meters and the display in the middle of a platter sit in: the
+    /// colour of the fader slots. A light skin keeps a dark well in the same hue, so lit
+    /// segments stand out.
+    pub fn meter_well(&self) -> Color32 {
+        if self.is_light {
+            lerp_color(Color32::BLACK, self.fader_slot, 0.12)
+        } else {
+            self.fader_slot
+        }
+    }
+
+    /// A meter segment that is not lit.
+    pub fn meter_unlit(&self) -> Color32 {
+        lerp_color(self.meter_well(), self.card_border, 0.25)
+    }
+
+    /// Text in the well, such as the tempo on a platter.
+    pub fn meter_text(&self) -> Color32 {
+        if self.is_light {
+            Color32::from_rgb(240, 244, 250)
+        } else {
+            self.text_primary
+        }
+    }
+
     /// Apply user-configured card decoration & color boost onto this palette.
     pub fn with_decor(mut self, decor: CardDecorConfig) -> Self {
         let boost = decor.color_boost.clamp(0.0, 1.0);
@@ -833,6 +858,31 @@ pub fn paint_backdrop(
                 y += tile * 0.85;
                 row += 1;
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::skin_files::contrast;
+
+    #[test]
+    fn meters_read_on_every_built_in_skin() {
+        let lit = [
+            Color32::from_rgb(34, 197, 94),
+            Color32::from_rgb(245, 158, 11),
+            Color32::from_rgb(239, 68, 68),
+        ];
+        for id in SkinId::ALL {
+            let palette = id.palette();
+            let (well, unlit) = (palette.meter_well(), palette.meter_unlit());
+            assert_ne!(well, unlit, "{id:?}: unlit segments must show");
+            for colour in lit {
+                assert!(contrast(colour, well) >= 4.5, "{id:?}: lit on well");
+                assert!(contrast(colour, unlit) >= 3.0, "{id:?}: lit against unlit");
+            }
+            assert!(contrast(palette.meter_text(), well) >= 7.0, "{id:?}: text");
         }
     }
 }

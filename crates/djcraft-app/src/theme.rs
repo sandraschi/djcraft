@@ -41,8 +41,13 @@ pub fn card_frame<R>(
             .inner_margin(Margin::same(9))
             .show(ui, add_contents);
         let tint = Color32::from_white_alpha(alpha);
-        let plate =
-            crate::skin_draw::sliced_shape(palette.art.texture, inner.response.rect, &card, tint);
+        let plate = crate::skin_draw::plate_shape(
+            palette.art.texture,
+            inner.response.rect,
+            &card,
+            palette.art.card_tile,
+            tint,
+        );
         ui.painter().set(slot, plate);
         return inner;
     }

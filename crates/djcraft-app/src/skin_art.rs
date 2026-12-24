@@ -108,6 +108,9 @@ pub(crate) struct CardDoc {
     pub(crate) fill: Region,
     #[serde(default)]
     pub(crate) slice: Slice,
+    /// Repeat the plate at its own size instead of stretching it.
+    #[serde(default)]
+    pub(crate) tile: bool,
 }
 
 /// A console button: `off`, `hover` and `pressed` are drawn as they are, `on` is in greys
@@ -242,6 +245,7 @@ pub(crate) fn check_art(doc: &ArtDoc, atlas: ColorImage) -> Result<LoadedArt, St
     }
     if let Some(card) = &doc.card {
         art.card = Some(read.sliced("card.fill", card.fill, card.slice)?);
+        art.card_tile = card.tile;
     }
     if let Some(button) = &doc.button {
         let state = |name: &str, region: Region| read.sliced(name, region, button.slice);
