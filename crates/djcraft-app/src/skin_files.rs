@@ -9,8 +9,7 @@ use egui::Color32;
 use serde::{Deserialize, Serialize};
 
 use crate::skin_art::{load_art, ArtDoc, LoadedArt};
-use crate::skins::{BackdropStyle, CardDecorConfig, CardDecorStyle, SkinArt, SkinId, SkinPalette};
-use crate::DjCraftApp;
+use crate::skins::{BackdropStyle, CardDecorConfig, CardDecorStyle, SkinArt, SkinPalette};
 
 /// Version of the file format, the value of `djcraft_skin`.
 pub(crate) const SKIN_FORMAT: u32 = 1;
@@ -319,7 +318,7 @@ pub(crate) fn read_skin_files(dir: &Path) -> (Vec<SkinFile>, Vec<String>) {
 }
 
 /// A file name in `dir` that is free: `my-skin.json`, `my-skin-2.json`, ...
-fn free_file(dir: &Path, stem: &str) -> PathBuf {
+pub(crate) fn free_file(dir: &Path, stem: &str) -> PathBuf {
     (1..)
         .map(|n| {
             if n == 1 {
@@ -332,235 +331,10 @@ fn free_file(dir: &Path, stem: &str) -> PathBuf {
         .unwrap_or_else(|| dir.join(format!("{stem}.json")))
 }
 
-impl DjCraftApp {
-    pub(crate) fn reload_skin_files(&mut self) {
-        let (skins, problems) = skins_dir()
-            .map(|dir| read_skin_files(&dir))
-            .unwrap_or_default();
-        self.file_skins = skins;
-        self.file_skin_problems = problems;
-        // The image of a skin may have changed on disk.
-        self.skin_texture = None;
-    }
-
-    /// The colours of the chosen skin and, when it has images, its art as a texture.
-    pub(crate) fn skinned_palette(&mut self, ctx: &egui::Context) -> SkinPalette {
-        let mut palette = self.base_palette();
-        let wanted = self
-            .chosen_file_skin()
-            .and_then(|skin| Some((skin.id.clone(), skin.art.clone()?)));
-        let Some((id, art)) = wanted else {
-            self.skin_texture = None;
-            return palette;
-        };
-        if self
-            .skin_texture
-            .as_ref()
-            .is_none_or(|(have, _)| have != &id)
-        {
-            // Art is larger than it is drawn at 100%, so it is shrunk through mipmaps.
-            let options = egui::TextureOptions {
-                magnification: egui::TextureFilter::Linear,
-                minification: egui::TextureFilter::Linear,
-                mipmap_mode: Some(egui::TextureFilter::Linear),
-                ..egui::TextureOptions::default()
-            };
-            let texture =
-                ctx.load_texture(format!("skin-{id}"), art.atlas.as_ref().clone(), options);
-            self.skin_texture = Some((id, texture));
-        }
-        if let Some((_, texture)) = &self.skin_texture {
-            palette.art = art.with_texture(texture.id());
-        }
-        palette
-    }
-
-    /// Writes the sample skin with images into the skins folder and gives its id. Its knob
-    /// image is drawn by code (`skin_art::sample_atlas`), so no image file ships with DJCraft.
-    pub(crate) fn write_sample_skin(&mut self) -> Result<String, String> {
-        let id = "sample-steel-knobs";
-        let dir = skins_dir()
-            .ok_or("No folder for application data")?
-            .join(id);
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let sample = SkinId::CarbonDeck;
-        let text = skin_text_with_art(
-            "Steel Knobs (sample)",
-            &sample.palette(),
-            sample.recommended_decor(),
-            sample.recommended_backdrop(),
-            Some(crate::skin_art::sample_art_doc()),
-        );
-        std::fs::write(dir.join(FOLDER_SKIN_FILE), text).map_err(|e| e.to_string())?;
-        crate::skin_art::write_atlas(&dir, &crate::skin_art::sample_atlas())?;
-        self.reload_skin_files();
-        Ok(id.to_string())
-    }
-
-    fn chosen_file_skin(&self) -> Option<&SkinFile> {
-        if self.prefs.skin != SkinId::Custom {
-            return None;
-        }
-        let id = self.prefs.skin_file.as_deref()?;
-        self.file_skins.iter().find(|skin| skin.id == id)
-    }
-
-    /// The colours of the chosen skin, before card decoration. A file skin whose file is
-    /// gone falls back to the built-in default.
-    pub(crate) fn base_palette(&self) -> SkinPalette {
-        self.chosen_file_skin()
-            .map_or_else(|| self.prefs.skin.palette(), |skin| skin.palette)
-    }
-
-    /// Name of the chosen skin for the picker.
-    pub(crate) fn skin_label(&self) -> String {
-        match (self.prefs.skin, self.chosen_file_skin()) {
-            (SkinId::Custom, Some(skin)) => skin.name.clone(),
-            (SkinId::Custom, None) => "Skin file missing".to_string(),
-            (skin, _) => skin.label().to_string(),
-        }
-    }
-
-    /// Switches to the file skin `id` and remembers it; false when no such skin is loaded.
-    pub(crate) fn set_file_skin(&mut self, id: &str) -> bool {
-        let Some(name) = self.apply_file_skin(id) else {
-            return false;
-        };
-        self.prefs.save();
-        self.status_msg = format!("Skin switched to {name}");
-        true
-    }
-
-    /// Switches to the file skin `id` for this run; gives its name.
-    pub(crate) fn apply_file_skin(&mut self, id: &str) -> Option<String> {
-        let skin = self.file_skins.iter().find(|skin| skin.id == id)?;
-        let (name, decor, backdrop) = (skin.name.clone(), skin.decor, skin.backdrop);
-        self.prefs.skin = SkinId::Custom;
-        self.prefs.skin_file = Some(id.to_string());
-        if let Some(decor) = decor {
-            self.prefs.card_decor = decor;
-        }
-        if let Some(backdrop) = backdrop {
-            self.prefs.backdrop = backdrop;
-        }
-        Some(name)
-    }
-
-    /// Writes the colours in use to a new file in the skins folder, as a start for a skin of
-    /// one's own.
-    fn save_skin_copy(&mut self) {
-        let Some(dir) = skins_dir() else {
-            self.status_msg = "No folder for application data".to_string();
-            return;
-        };
-        let text = skin_text(
-            &format!("My {}", self.skin_label()),
-            &self.base_palette(),
-            self.prefs.card_decor,
-            self.prefs.backdrop,
-        );
-        let written = std::fs::create_dir_all(&dir).and_then(|()| {
-            let path = free_file(&dir, "my-skin");
-            std::fs::write(&path, text).map(|()| path)
-        });
-        match written {
-            Ok(path) => {
-                self.status_msg = format!("Skin file written: {}", path.display());
-                self.reload_skin_files();
-            }
-            Err(e) => self.status_msg = format!("Skin file not written: {e}"),
-        }
-    }
-
-    /// The "Skin files" block of the settings.
-    pub(crate) fn skin_files_ui(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
-        ui.heading("Skin files");
-        let folder = skins_dir().map(|dir| dir.display().to_string());
-        ui.label(
-            egui::RichText::new(format!(
-                "A skin file sets the colours of DJCraft. Put .json files into {} and press \
-                 Reload. Format: docs/SKIN_FILES.md.",
-                folder.as_deref().unwrap_or("the skins folder")
-            ))
-            .small()
-            .color(palette.text_secondary),
-        );
-        ui.add_space(6.0);
-        let mut pick = None;
-        ui.horizontal_wrapped(|ui| {
-            for skin in &self.file_skins {
-                let p = skin.palette;
-                let chosen = self.prefs.skin == SkinId::Custom
-                    && self.prefs.skin_file.as_deref() == Some(skin.id.as_str());
-                let button = egui::Button::new(
-                    egui::RichText::new(&skin.name)
-                        .strong()
-                        .color(p.text_primary),
-                )
-                .min_size(egui::vec2(175.0, 34.0))
-                .fill(p.card_fill)
-                .stroke(egui::Stroke::new(
-                    if chosen { 3.0 } else { 1.4 },
-                    if chosen { p.deck_a } else { p.card_border },
-                ));
-                let mut response = ui.add(button);
-                if !skin.author.is_empty() {
-                    response = response.on_hover_text(format!("by {}", skin.author));
-                }
-                if response.clicked() {
-                    pick = Some(skin.id.clone());
-                }
-            }
-        });
-        if self.file_skins.is_empty() {
-            ui.label(egui::RichText::new("No skin files yet.").color(palette.text_primary));
-        }
-        for problem in &self.file_skin_problems {
-            ui.label(
-                egui::RichText::new(format!("Not loaded: {problem}")).color(palette.text_primary),
-            );
-        }
-        ui.horizontal(|ui| {
-            if ui
-                .button("Save the current skin as a file")
-                .on_hover_text("Writes my-skin.json with the colours in use. Edit it, then Reload.")
-                .clicked()
-            {
-                self.save_skin_copy();
-            }
-            if ui
-                .button("Add the sample skin with images")
-                .on_hover_text(
-                    "Writes the folder sample-steel-knobs with skin.json and atlas.png: knobs \
-                     painted from an image. A start for a skin with images of your own.",
-                )
-                .clicked()
-            {
-                match self.write_sample_skin() {
-                    Ok(id) => {
-                        self.set_file_skin(&id);
-                    }
-                    Err(e) => self.status_msg = format!("Sample skin not written: {e}"),
-                }
-            }
-            if ui.button("Reload").clicked() {
-                self.reload_skin_files();
-                self.status_msg = format!(
-                    "{} skin file(s) loaded, {} not loaded",
-                    self.file_skins.len(),
-                    self.file_skin_problems.len()
-                );
-            }
-        });
-        if let Some(id) = pick {
-            self.set_file_skin(&id);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::skins::SkinId;
 
     #[test]
     fn every_built_in_skin_survives_a_round_trip_through_a_file() {

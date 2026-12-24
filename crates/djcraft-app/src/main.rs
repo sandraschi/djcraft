@@ -18,12 +18,14 @@ mod settings;
 mod setup;
 mod skin_art;
 mod skin_files;
+mod skin_files_ui;
 mod skins;
 mod studio_dock;
 mod theme;
 mod touch_remote;
 mod track_load;
 mod video;
+mod widget_controls;
 mod widgets;
 
 use std::path::PathBuf;
