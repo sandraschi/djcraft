@@ -97,6 +97,13 @@ Blender. It uses the same regions and colours, so the two can be compared piece 
 Its `atlas.png` is built into DJCraft; the script that renders it is
 `tools/skin-art/warm_vintage_3d.py` (`blender -b -P tools/skin-art/warm_vintage_3d.py -- <folder>`).
 
+`Add Warm Vintage (painted)` (or `--vintage-painted-skin`) writes `warm-vintage-painted`:
+the rendered pieces repainted in gouache by an image model. The script
+`tools/skin-art/warm_vintage_painted.py` hands each piece of the rendered atlas to
+FLUX.2 klein 4B (Apache-2.0) in a ComfyUI that runs on your machine, cuts the answer back
+to the outline of the rendered piece and brings it to the same brightness, so regions,
+colours and text contrast stay those of the other two sets. Nothing is sent to a service.
+
 ```json
 "art": {
   "scale": 2,
