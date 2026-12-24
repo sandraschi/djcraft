@@ -1,3 +1,6 @@
+| `button.off` | A console button that is not lit (CUE, LOAD, an FX unit that is off), drawn in the colours you want. Stretched to the size of each button, so give it a `slice`. Its text is the primary text colour: keep the image close to `card_fill` |
+| `button.on` | A lit button (PLAY, PFL on, a set hot cue, REC), **in greys**: DJCraft multiplies it by the colour of that button, as with pads. A pressed lit button is the same image, darker |
+| `button.hover`, `button.pressed` | Optional, for buttons that are not lit. Without them they show `off` |
 # Skin files
 
 Back to [README.md](../README.md)
@@ -67,8 +70,9 @@ the exact values of the skin it was saved from.
 ## Skins with images
 
 A skin can paint controls from an image: rotary knobs, channel and pitch faders, the
-crossfader, performance pads, jog platters and card backgrounds. Buttons, meters, waveforms
-and text are always painted by DJCraft. A control the skin names no image for keeps its
+crossfader, performance pads, jog platters, card backgrounds and the buttons of the console.
+Meters, waveforms and text are always painted by DJCraft, and so are the buttons outside
+the console (menus, Settings, crates, setup). A control the skin names no image for keeps its
 painted shapes, so a skin can start with one control. The plan for the rest is in
 [BITMAP_SKINS_PLAN.md](BITMAP_SKINS_PLAN.md).
 
@@ -96,7 +100,10 @@ DJCraft draws itself. Replace `atlas.png` with your own art and press **Reload**
                   "hover": [384, 0, 64, 56], "pressed": [448, 0, 64, 56],
                   "slice": [16, 16, 16, 16] },
   "platter":    { "disc": [0, 128, 256, 256], "overlay": [256, 128, 256, 256] },
-  "card":       { "fill": [256, 64, 64, 64], "slice": [24, 24, 24, 24] }
+  "card":       { "fill": [256, 64, 64, 64], "slice": [24, 24, 24, 24] },
+  "button":     { "off": [0, 384, 64, 40], "on": [64, 384, 64, 40],
+                  "hover": [128, 384, 64, 40], "pressed": [192, 384, 64, 40],
+                  "slice": [12, 12, 12, 12] }
 }
 ```
 
