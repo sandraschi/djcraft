@@ -4,12 +4,17 @@
 
 use egui::{Color32, ColorImage};
 
-use crate::skin_art::{ArtDoc, CardDoc, KnobDoc, PadDoc, PlatterDoc, SlideDoc};
+use crate::skin_art::{ArtDoc, ButtonDoc, CardDoc, KnobDoc, PadDoc, PlatterDoc, SlideDoc};
 
 const WIDTH: usize = 512;
-const HEIGHT: usize = 384;
+const HEIGHT: usize = 448;
 
-// Regions of the atlas, `[x, y, width, height]`. Every shape keeps two clear pixels to the
+// Regions of the atlas, `[x        // Buttons: the lit one is bright grey, the unlit one dark, both clear at the corner.
+        let (lit, unlit) = (at(BUTTON_ON, 32, 20), at(BUTTON_OFF, 32, 20));
+        assert!(lit.r() > 200 && lit.r() == lit.b(), "{lit:?}");
+        assert!(unlit.r() < 90, "{unlit:?}");
+        assert_eq!(at(BUTTON_OFF, 0, 0).a(), 0);
+, y, width, height]`. Every shape keeps two clear pixels to the
 // edge of its region so that neighbours do not bleed into it when the image is scaled.
 const KNOB_BODY: [u32; 4] = [0, 0, 128, 128];
 const KNOB_POINTER: [u32; 4] = [128, 0, 128, 128];
@@ -24,6 +29,10 @@ const XF_CAP: [u32; 4] = [384, 64, 36, 56];
 const FADER_TRACK: [u32; 4] = [432, 64, 24, 64];
 const DISC: [u32; 4] = [0, 128, 256, 256];
 const OVERLAY: [u32; 4] = [256, 128, 256, 256];
+const BUTTON_OFF: [u32; 4] = [0, 384, 64, 40];
+const BUTTON_ON: [u32; 4] = [64, 384, 64, 40];
+const BUTTON_HOVER: [u32; 4] = [128, 384, 64, 40];
+const BUTTON_PRESSED: [u32; 4] = [192, 384, 64, 40];
 
 /// Straight (not premultiplied) red, green, blue, alpha in 0..1.
 type Rgba = [f32; 4];
@@ -137,6 +146,25 @@ fn pad(x: f32, y: f32, top: f32, bottom: f32) -> Rgba {
         grey(top.min(bottom) * 0.6)
     } else {
         grey(top + (bottom - top) * (y / h))
+    }
+}
+
+/// A key of the console: a dark outline, a body whose brightness is `top` at the top and
+/// `bottom` at the bottom, and a thin lighter edge along the top where the light catches.
+/// The lit key is drawn in greys with `tint` off; the others in steel.
+fn button(x: f32, y: f32, top: f32, bottom: f32, tint: bool) -> Rgba {
+    let (w, h) = (BUTTON_OFF[2] as f32, BUTTON_OFF[3] as f32);
+    let colour: fn(f32) -> Rgba = if tint { steel } else { grey };
+    let d = round_box(x, y, w, h, 1.0, 7.0);
+    let body = top + (bottom - top) * (y / h);
+    if d > 0.0 {
+        CLEAR
+    } else if d > -2.0 {
+        colour(top.min(bottom) * 0.35)
+    } else if d > -3.5 && y < h * 0.4 {
+        colour((body + 0.16).min(1.0))
+    } else {
+        colour(body)
     }
 }
 
@@ -289,6 +317,10 @@ pub(crate) fn sample_atlas(card_fill: Color32, card_border: Color32) -> ColorIma
     });
     fill(&mut rgba, DISC, &unit(disc, DISC[2]));
     fill(&mut rgba, OVERLAY, &unit(overlay, OVERLAY[2]));
+    fill(&mut rgba, BUTTON_OFF, &|x, y| button(x, y, 0.30, 0.18, true));
+    fill(&mut rgba, BUTTON_HOVER, &|x, y| button(x, y, 0.40, 0.26, true));
+    fill(&mut rgba, BUTTON_PRESSED, &|x, y| button(x, y, 0.14, 0.24, true));
+    fill(&mut rgba, BUTTON_ON, &|x, y| button(x, y, 1.0, 0.80, false));
     ColorImage::from_rgba_unmultiplied([WIDTH, HEIGHT], &rgba)
 }
 
@@ -325,6 +357,13 @@ pub(crate) fn sample_art_doc() -> ArtDoc {
             fill: CARD,
             slice: [24, 24, 24, 24],
         }),
+        button: Some(ButtonDoc {
+            off: BUTTON_OFF,
+            on: BUTTON_ON,
+            hover: Some(BUTTON_HOVER),
+            pressed: Some(BUTTON_PRESSED),
+            slice: [12, 12, 12, 12],
+        }),
     }
 }
 
@@ -342,6 +381,9 @@ mod tests {
         let art = check_art(&sample_art_doc(), atlas()).expect("sample").art;
         assert!(art.knob.is_some() && art.fader.is_some() && art.crossfader.is_some());
         assert!(art.pad.is_some() && art.platter.is_some() && art.card.is_some());
+        let button = art.button.expect("button");
+        assert_eq!(button.off.size, egui::vec2(32.0, 20.0));
+        assert_eq!(button.on.border, [6.0; 4]);
         // Sizes are in points: half the pixels at scale 2.
         let fader = art.fader.expect("fader");
         assert_eq!(fader.cap.size, egui::vec2(28.0, 16.0));

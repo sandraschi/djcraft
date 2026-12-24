@@ -33,7 +33,7 @@ impl super::DjCraftApp {
                     } else {
                         "MUTE"
                     };
-                    if ui.small_button(mute_lbl).clicked() {
+                    if ui.add(SkinButton::new(&palette.art, mute_lbl).small()).clicked() {
                         self.execute_catalog_id("modify.toggle_mute");
                     }
                     let dev_text = if self.audio_out.active {
@@ -217,7 +217,7 @@ impl super::DjCraftApp {
                 }
                 ui.add_space(8.0);
                 let fx1_on = self.orch.fx_units[0].enabled;
-                let fx1_btn = egui::Button::new(if fx1_on { "FX 1: ON" } else { "FX 1" })
+                let fx1_btn = SkinButton::new(&palette.art, if fx1_on { "FX 1: ON" } else { "FX 1" })
                     .small()
                     .fill(if fx1_on {
                         egui::Color32::from_rgb(168, 85, 247)
@@ -228,7 +228,7 @@ impl super::DjCraftApp {
                     self.execute_catalog_id("modify.toggle_fx1");
                 }
                 let fx2_on = self.orch.fx_units[1].enabled;
-                let fx2_btn = egui::Button::new(if fx2_on { "FX 2: ON" } else { "FX 2" })
+                let fx2_btn = SkinButton::new(&palette.art, if fx2_on { "FX 2: ON" } else { "FX 2" })
                     .small()
                     .fill(if fx2_on {
                         egui::Color32::from_rgb(236, 72, 153)
@@ -439,7 +439,7 @@ impl super::DjCraftApp {
                     .strong()
                     .color(palette.text_primary),
             );
-            let pfl_a = egui::Button::new("PFL A").small().fill(if da.pfl_cue {
+            let pfl_a = SkinButton::new(&palette.art, "PFL A").small().fill(if da.pfl_cue {
                 palette.deck_a
             } else {
                 palette.card_fill
@@ -453,7 +453,7 @@ impl super::DjCraftApp {
                     deck: DeckId::DeckA,
                 });
             }
-            let pfl_b = egui::Button::new("PFL B").small().fill(if db.pfl_cue {
+            let pfl_b = SkinButton::new(&palette.art, "PFL B").small().fill(if db.pfl_cue {
                 palette.deck_b
             } else {
                 palette.card_fill
@@ -467,7 +467,7 @@ impl super::DjCraftApp {
                     deck: DeckId::DeckB,
                 });
             }
-            let split_btn = egui::Button::new(if self.orch.headphone_split_cue {
+            let split_btn = SkinButton::new(&palette.art, if self.orch.headphone_split_cue {
                 "SPLIT: ON"
             } else {
                 "SPLIT: OFF"
@@ -553,7 +553,7 @@ impl super::DjCraftApp {
                 self.apply_headphone_device(choice);
             }
             if ui
-                .small_button("Scan")
+                .add(SkinButton::new(&palette.art, "Scan").small())
                 .on_hover_text("Refresh WASAPI devices")
                 .clicked()
             {
@@ -598,7 +598,7 @@ impl super::DjCraftApp {
                 let secs = self.audio_out.recording_seconds();
                 let mins = (secs / 60.0) as u64;
                 let rem = (secs % 60.0) as u64;
-                let stop_btn = egui::Button::new(format!("STOP REC ({mins:02}:{rem:02})"))
+                let stop_btn = SkinButton::new(&palette.art, format!("STOP REC ({mins:02}:{rem:02})"))
                     .small()
                     .fill(egui::Color32::from_rgb(220, 38, 38));
                 if ui.add(stop_btn).clicked() {
@@ -623,7 +623,7 @@ impl super::DjCraftApp {
                     ui.monospace(name);
                 }
             } else {
-                let rec_btn = egui::Button::new("REC MIX")
+                let rec_btn = SkinButton::new(&palette.art, "REC MIX")
                     .small()
                     .fill(egui::Color32::from_rgb(153, 27, 27));
                 if ui.add(rec_btn).clicked() {
@@ -642,7 +642,7 @@ impl super::DjCraftApp {
                         Err(e) => self.status_msg = format!("Recording start error: {e}"),
                     }
                 }
-                if ui.small_button("Rec As...").clicked() {
+                if ui.add(SkinButton::new(&palette.art, "Rec As...").small()).clicked() {
                     let ext = self.recording_format.extension();
                     if let Some(path) = rfd::FileDialog::new()
                         .add_filter("Audio Mix", &[ext])

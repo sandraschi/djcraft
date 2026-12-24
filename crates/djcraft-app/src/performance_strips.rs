@@ -42,7 +42,7 @@ impl super::DjCraftApp {
                     self.audio_out
                         .set_sampler_master_volume(self.sampler_master_vol);
                 }
-                let stop_btn = egui::Button::new("STOP ALL")
+                let stop_btn = SkinButton::new(&palette.art, "STOP ALL")
                     .small()
                     .fill(egui::Color32::from_rgb(185, 28, 28));
                 if ui.add(stop_btn).clicked() {
@@ -75,7 +75,7 @@ impl super::DjCraftApp {
                         } else {
                             palette.text_primary
                         };
-                        let btn = egui::Button::new(
+                        let btn = SkinButton::new(&palette.art, 
                             egui::RichText::new(format!("{}. {}", slot_idx + 1, slot_name))
                                 .strong()
                                 .size(11.5)
@@ -94,7 +94,7 @@ impl super::DjCraftApp {
                         }
                         ui.horizontal(|ui| {
                             if ui
-                                .small_button(mode.label())
+                                .add(SkinButton::new(&palette.art, mode.label()).small())
                                 .on_hover_text("Toggle Trigger (one-shot) vs Loop")
                                 .clicked()
                             {
@@ -108,7 +108,7 @@ impl super::DjCraftApp {
                                 );
                             }
                             if ui
-                                .small_button("Load")
+                                .add(SkinButton::new(&palette.art, "Load").small())
                                 .on_hover_text("Load WAV/MP3/FLAC/OGG into this sampler pad")
                                 .clicked()
                             {
@@ -166,7 +166,7 @@ impl super::DjCraftApp {
                 cols[0].vertical_centered(|ui| {
                     ui.horizontal(|ui| {
                         ui.strong(egui::RichText::new("Deck A Video").color(palette.deck_a));
-                        if ui.small_button("Load A").clicked() {
+                        if ui.add(SkinButton::new(&palette.art, "Load A").small()).clicked() {
                             self.load_video_file_dialog(DeckId::DeckA);
                         }
                         egui::ComboBox::from_id_salt("live_vfx_a")
@@ -211,7 +211,7 @@ impl super::DjCraftApp {
                         } else {
                             "Projector"
                         };
-                        if ui.small_button(proj_lbl).clicked() {
+                        if ui.add(SkinButton::new(&palette.art, proj_lbl).small()).clicked() {
                             self.video_projector_open = !self.video_projector_open;
                         }
                     });
@@ -233,7 +233,7 @@ impl super::DjCraftApp {
                 cols[2].vertical_centered(|ui| {
                     ui.horizontal(|ui| {
                         ui.strong(egui::RichText::new("Deck B Video").color(palette.deck_b));
-                        if ui.small_button("Load B").clicked() {
+                        if ui.add(SkinButton::new(&palette.art, "Load B").small()).clicked() {
                             self.load_video_file_dialog(DeckId::DeckB);
                         }
                         egui::ComboBox::from_id_salt("live_vfx_b")

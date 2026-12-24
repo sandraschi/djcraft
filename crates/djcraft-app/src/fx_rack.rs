@@ -15,7 +15,7 @@ impl super::DjCraftApp {
             ui.horizontal_wrapped(|ui| {
                 ui.strong("Real-Time DJ FX Rack (3 Free Built-In Packs: Club Core, Modulation, Battle & Lo-Fi)");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("Save FX 1 Pack").clicked() {
+                    if ui.add(SkinButton::new(&palette.art, "Save FX 1 Pack").small()).clicked() {
                         let u0 = &self.orch.fx_units[0];
                         let preset = FxPackPreset {
                             name: self.fx_save_name.trim().to_string(),
@@ -62,7 +62,7 @@ impl super::DjCraftApp {
                     theme::card_frame(col, palette, |ui| {
                         ui.push_id(("fx_bank", unit_idx), |ui| {
                             ui.horizontal_wrapped(|ui| {
-                                let on_btn = egui::Button::new(format!(
+                                let on_btn = SkinButton::new(&palette.art, format!(
                                     "FX {} {}",
                                     unit_idx + 1,
                                     if p.enabled { "ON" } else { "OFF" }

@@ -16,6 +16,7 @@ pub struct SkinArt {
     pub pad: Option<PadArt>,
     pub platter: Option<PlatterArt>,
     pub card: Option<Sliced>,
+    pub button: Option<ButtonArt>,
 }
 
 /// A rotary knob: `body` stays still, `pointer` turns with the value. Both are regions in
@@ -55,6 +56,16 @@ pub struct SlideArt {
 /// greys: white becomes the full pad colour.
 #[derive(Debug, Clone, Copy)]
 pub struct PadArt {
+    pub off: Sliced,
+    pub on: Sliced,
+    pub hover: Option<Sliced>,
+    pub pressed: Option<Sliced>,
+}
+
+/// A console button. `off`, `hover` and `pressed` are drawn as painted; `on` is in greys
+/// and is multiplied by the colour of the lit button.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ButtonArt {
     pub off: Sliced,
     pub on: Sliced,
     pub hover: Option<Sliced>,
