@@ -94,6 +94,12 @@ bakelite keys and a record with a cream label. It is drawn by code as well, so i
 larger example to read (`atlas.png` is 1024 x 640). Pressing the button again replaces the
 folder, so copy it under another name before you change it.
 
+**Add Warm Vintage (3D)** (or `djcraft --vintage-3d-skin`) writes `warm-vintage-3d`: the same
+skin with its knob, keys, pads, fader caps, card plate and record modelled and rendered in
+Blender. It uses the same regions and colours, so the two can be compared piece by piece.
+Its `atlas.png` is built into DJCraft; the script that renders it is
+`tools/skin-art/warm_vintage_3d.py` (`blender -b -P tools/skin-art/warm_vintage_3d.py -- <folder>`).
+
 ```json
 "art": {
   "scale": 2,
