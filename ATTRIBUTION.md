@@ -16,6 +16,7 @@ Every non-code asset in this repository is listed here with its author, source a
 | `docs/images/djcraft-crates.png` | DJCraft contributors | captured from DJCraft | MIT OR Apache-2.0 | Crates view screenshot |
 | `docs/images/djcraft-lcars.png` | DJCraft contributors | captured from DJCraft | MIT OR Apache-2.0 | LCARS-style skin screenshot |
 | `docs/images/djcraft-settings.png` | DJCraft contributors | captured from DJCraft | MIT OR Apache-2.0 | Settings window screenshot |
+| `crates/djcraft-app/assets/skins/warm-vintage-3d/atlas.png` | DJCraft contributors | rendered in Blender by `tools/skin-art/warm_vintage_3d.py`, which models every piece from numbers and reads no file | MIT OR Apache-2.0 | atlas of the skin Warm Vintage (3D), built into the application |
 
 ## Third-party code (ported)
 

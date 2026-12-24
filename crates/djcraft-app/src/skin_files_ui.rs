@@ -62,7 +62,9 @@ impl DjCraftApp {
             Some(crate::skin_sample::sample_art_doc()),
         );
         let atlas = crate::skin_sample::sample_atlas(colours.card_fill, colours.card_border);
-        self.write_skin_folder("sample-steel-console", &text, &atlas)
+        self.write_skin_folder("sample-steel-console", &text, |dir| {
+            crate::skin_art::write_atlas(dir, &atlas)
+        })
     }
 
     /// Writes the Warm Vintage skin into the skins folder and gives its id. Like the sample
@@ -75,27 +77,44 @@ impl DjCraftApp {
             crate::skins::BackdropStyle::Solid,
             Some(crate::skin_vintage::art_doc()),
         );
-        self.write_skin_folder(
-            crate::skin_vintage::ID,
-            &text,
-            &crate::skin_vintage::atlas(),
-        )
+        self.write_skin_folder(crate::skin_vintage::ID, &text, |dir| {
+            crate::skin_art::write_atlas(dir, &crate::skin_vintage::atlas())
+        })
     }
 
-    /// Writes the skin folder `id` with `skin.json` and `atlas.png`, replacing what is
-    /// there, and reads the skins again.
+    /// Writes the Warm Vintage (3D) skin: the colours and regions of Warm Vintage with the
+    /// atlas that was rendered in Blender and is built into DJCraft.
+    pub(crate) fn write_vintage_3d_skin(&mut self) -> Result<String, String> {
+        let text = skin_text_with_art(
+            crate::skin_vintage::NAME_3D,
+            &crate::skin_vintage::palette(),
+            crate::skins::CardDecorStyle::Clean,
+            crate::skins::BackdropStyle::Solid,
+            Some(crate::skin_vintage::art_doc()),
+        );
+        self.write_skin_folder(crate::skin_vintage::ID_3D, &text, |dir| {
+            std::fs::write(
+                dir.join(crate::skin_art::ATLAS_FILE),
+                crate::skin_vintage::ATLAS_3D_PNG,
+            )
+            .map_err(|e| e.to_string())
+        })
+    }
+
+    /// Writes the skin folder `id` with `skin.json` and the `atlas.png` that `write_atlas`
+    /// puts into it, replacing what is there, and reads the skins again.
     fn write_skin_folder(
         &mut self,
         id: &str,
         text: &str,
-        atlas: &egui::ColorImage,
+        write_atlas: impl FnOnce(&std::path::Path) -> Result<(), String>,
     ) -> Result<String, String> {
         let dir = skins_dir()
             .ok_or("No folder for application data")?
             .join(id);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         std::fs::write(dir.join(FOLDER_SKIN_FILE), text).map_err(|e| e.to_string())?;
-        crate::skin_art::write_atlas(&dir, atlas)?;
+        write_atlas(&dir)?;
         self.reload_skin_files();
         Ok(id.to_string())
     }
@@ -259,6 +278,21 @@ impl DjCraftApp {
                         self.set_file_skin(&id);
                     }
                     Err(e) => self.status_msg = format!("Warm Vintage skin not written: {e}"),
+                }
+            }
+            if ui
+                .button("Add Warm Vintage (3D)")
+                .on_hover_text(
+                    "Writes the folder warm-vintage-3d: the Warm Vintage skin with its knobs, keys, \
+                     caps and plates modelled and rendered in 3D. Replaces the folder if it is there.",
+                )
+                .clicked()
+            {
+                match self.write_vintage_3d_skin() {
+                    Ok(id) => {
+                        self.set_file_skin(&id);
+                    }
+                    Err(e) => self.status_msg = format!("Warm Vintage (3D) skin not written: {e}"),
                 }
             }
             if ui.button("Reload").clicked() {

@@ -12,6 +12,13 @@ use crate::skins::{SkinId, SkinPalette};
 pub(crate) const ID: &str = "warm-vintage";
 pub(crate) const NAME: &str = "Warm Vintage";
 
+/// The same skin with its pieces modelled and rendered in Blender by
+/// `tools/skin-art/warm_vintage_3d.py`. It has the regions and colours of the vector set.
+pub(crate) const ID_3D: &str = "warm-vintage-3d";
+pub(crate) const NAME_3D: &str = "Warm Vintage (3D)";
+/// The rendered atlas, as the PNG file the script wrote.
+pub(crate) const ATLAS_3D_PNG: &[u8] = include_bytes!("../assets/skins/warm-vintage-3d/atlas.png");
+
 const WIDTH: usize = 1024;
 const HEIGHT: usize = 640;
 
@@ -416,6 +423,55 @@ mod tests {
         }
         for region in [BUTTON_OFF, BUTTON_HOVER, BUTTON_PRESSED] {
             for y in [10, 22, 34] {
+                let key = at(region, 36, y);
+                assert!(
+                    contrast(colours.text_primary, key) >= 4.5,
+                    "key {region:?} at {y}: {key:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_rendered_atlas_fits_the_same_regions_and_keeps_text_readable() {
+        let png = image::load_from_memory_with_format(ATLAS_3D_PNG, image::ImageFormat::Png)
+            .expect("png")
+            .to_rgba8();
+        let size = [png.width() as usize, png.height() as usize];
+        assert_eq!(size, [WIDTH, HEIGHT]);
+        let image = ColorImage::from_rgba_unmultiplied(size, png.as_raw());
+        check_art(&art_doc(), image.clone()).expect("art");
+        let at = |region: [u32; 4], x: u32, y: u32| {
+            image.pixels[(region[1] + y) as usize * WIDTH + (region[0] + x) as usize]
+        };
+        // What DJCraft multiplies by a colour is stored in greys; lit is far brighter.
+        for region in [PAD_OFF, PAD_ON, PAD_HOVER, PAD_PRESSED, BUTTON_ON] {
+            let p = at(region, region[2] / 2, region[3] / 2);
+            assert!(p.r() == p.g() && p.g() == p.b(), "{region:?}: {p:?}");
+        }
+        assert!(at(PAD_ON, 40, 32).r() > 190 && at(PAD_OFF, 40, 32).r() < 90);
+        assert!(at(BUTTON_ON, 36, 22).r() > 190);
+        // Every region keeps its corner clear; the knob has a cream top.
+        for region in [KNOB_BODY, DISC, CARD, BUTTON_OFF, FADER_CAP, XF_CAP, PAD_ON] {
+            assert_eq!(at(region, 0, 0).a(), 0, "{region:?}");
+        }
+        let top = at(KNOB_BODY, 80, 80);
+        assert!(
+            top.a() == 255 && top.r() > 180 && top.r() > top.b(),
+            "{top:?}"
+        );
+        // Text on the wood and on the unlit keys.
+        let colours = palette();
+        for (x, y) in [(128, 128), (60, 200), (200, 60), (128, 30)] {
+            let wood = at(CARD, x, y);
+            assert!(
+                contrast(colours.text_primary, wood) >= 4.5
+                    && contrast(colours.text_secondary, wood) >= 3.0,
+                "card at {x},{y}: {wood:?}"
+            );
+        }
+        for region in [BUTTON_OFF, BUTTON_HOVER, BUTTON_PRESSED] {
+            for y in [14, 22, 30] {
                 let key = at(region, 36, y);
                 assert!(
                     contrast(colours.text_primary, key) >= 4.5,
