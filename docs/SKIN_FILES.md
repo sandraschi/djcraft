@@ -1,6 +1,3 @@
-| `button.off` | A console button that is not lit (CUE, LOAD, an FX unit that is off), drawn in the colours you want. Stretched to the size of each button, so give it a `slice`. Its text is the primary text colour: keep the image close to `card_fill` |
-| `button.on` | A lit button (PLAY, PFL on, a set hot cue, REC), **in greys**: DJCraft multiplies it by the colour of that button, as with pads. A pressed lit button is the same image, darker |
-| `button.hover`, `button.pressed` | Optional, for buttons that are not lit. Without them they show `off` |
 # Skin files
 
 Back to [README.md](../README.md)
@@ -126,6 +123,10 @@ Two kinds of numbers:
   When the region is stretched, the borders keep their size and only the middle grows, so
   corners and edges stay crisp at any size. Leave it out to stretch the whole region.
 
+Level meters have no image. Their well is `fader_slot`, their rim `card_border` and their
+unlit segments a mix of the two; green, amber and red stay as they are. A light skin gets
+a dark well in the hue of its fader slots.
+
 `scale` says how many image pixels make one point at 100% zoom (1 to 4, default 2). Caps
 and tracks are drawn at their own size: a 56 x 32 pixel cap at scale 2 is 28 x 16 points.
 Draw at scale 2 or more so the art stays sharp when zoomed and on dense screens.
@@ -139,9 +140,12 @@ Draw at scale 2 or more so the art stays sharp when zoomed and on dense screens.
 | `crossfader.track`, `crossfader.cap` | The same, lying down |
 | `pad.off`, `pad.on` | A pad, dark and lit, **in greys**: DJCraft multiplies the image by the colour of the pad, so white becomes the full pad colour. Label text is black on a lit pad and the primary text colour on a dark one, so keep `on` bright and `off` dark |
 | `pad.hover`, `pad.pressed` | Optional. Without them a hovered pad shows `off` and a pressed pad shows `on` |
-| `platter.disc` | The turning part, with its mark pointing right. Fitted to the platter, so use a square. The ring that shows play and scratch, the hub and the tempo are still painted |
+| `platter.disc` | The turning part, with its mark pointing right. Fitted to the platter, so use a square. The ring that shows play and scratch, the hub and the tempo are still painted; the hub takes the colour of `fader_slot`, the resting ring that of `card_border` |
 | `platter.overlay` | Optional. Lies still on top of the disc: light on the grooves, for example |
-| `card.fill` | The background of cards. Stands in for fill, border, shadow and card decoration. Card opacity from Settings still applies |
+| `card.fill` | The background of cards. Stands in for fill, border, shadow and card decoration. Card opacity from Settings still applies. With `"tile": true` next to `fill` the middle and the edges are repeated at their own size instead of stretched, every second copy mirrored so that no seam shows whatever the image is: use it for wood, leather, brushed metal or any plate with a texture |
+| `button.off` | A console button that is not lit (CUE, LOAD, an FX unit that is off), drawn in the colours you want. Stretched to the size of each button, so give it a `slice`. Its text is the primary text colour: keep the image close to `card_fill` |
+| `button.on` | A lit button (PLAY, PFL on, a set hot cue, REC), **in greys**: DJCraft multiplies it by the colour of that button, as with pads. A pressed lit button is the same image, darker |
+| `button.hover`, `button.pressed` | Optional, for buttons that are not lit. Without them they show `off` |
 
 Leave two clear pixels between a shape and the edge of its region; otherwise the
 neighbouring region can bleed in when the image is scaled.

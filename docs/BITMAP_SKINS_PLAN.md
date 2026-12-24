@@ -10,7 +10,7 @@ separate, switchable skins and "warm vintage" as the look of the first. The vect
 built (`skin_vintage.rs`, skin `warm-vintage`, drawn by code). The 3D-rendered set is built
 too (skin `warm-vintage-3d`, same regions and colours, rendered by
 `tools/skin-art/warm_vintage_3d.py` in Blender 5.3, atlas kept in
-`crates/djcraft-app/assets/skins/`). The painted set is not built. Phases 3 to 5 are not built. Asked by Sandra: "plan a possible rebuild of
+`crates/djcraft-app/assets/skins/`). The painted set is not built. Card plates can be tiled (`tile`, mirrored repeats) and meters, platter hub and resting ring follow the skin colours. Phases 3 to 5 are not built. Asked by Sandra: "plan a possible rebuild of
 the virtual dj bitmap based skinning (read the vdj docs). we would make a pretty set of our
 own. the bitmaps would overlay the egui? how could that work?"
 
