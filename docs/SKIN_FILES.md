@@ -66,8 +66,10 @@ the exact values of the skin it was saved from.
 
 ## Skins with images
 
-A skin can paint controls from an image. So far this covers the rotary knobs; every other
-control keeps its painted shapes. The plan for the rest is in
+A skin can paint controls from an image: rotary knobs, channel and pitch faders, the
+crossfader, performance pads, jog platters and card backgrounds. Buttons, meters, waveforms
+and text are always painted by DJCraft. A control the skin names no image for keeps its
+painted shapes, so a skin can start with one control. The plan for the rest is in
 [BITMAP_SKINS_PLAN.md](BITMAP_SKINS_PLAN.md).
 
 Such a skin is a folder instead of a single file:
@@ -78,27 +80,60 @@ Such a skin is a folder instead of a single file:
     atlas.png     one PNG that holds all the graphics
 ```
 
+To get a working example, press **Add the sample skin with images** in Settings (or start
+with `djcraft --sample-skin`). It writes the folder `sample-steel-console` with images that
+DJCraft draws itself. Replace `atlas.png` with your own art and press **Reload**.
+
 ```json
 "art": {
-  "knob": { "body": [0, 0, 128, 128], "pointer": [128, 0, 128, 128] }
+  "scale": 2,
+  "knob":       { "body": [0, 0, 128, 128], "pointer": [128, 0, 128, 128] },
+  "fader":      { "track": [432, 64, 24, 64], "track_slice": [0, 12, 0, 12],
+                  "cap": [320, 64, 56, 32] },
+  "crossfader": { "track": [320, 100, 64, 24], "track_slice": [12, 0, 12, 0],
+                  "cap": [384, 64, 36, 56] },
+  "pad":        { "off": [256, 0, 64, 56], "on": [320, 0, 64, 56],
+                  "hover": [384, 0, 64, 56], "pressed": [448, 0, 64, 56],
+                  "slice": [16, 16, 16, 16] },
+  "platter":    { "disc": [0, 128, 256, 256], "overlay": [256, 128, 256, 256] },
+  "card":       { "fill": [256, 64, 64, 64], "slice": [24, 24, 24, 24] }
 }
 ```
 
-- A region is `[x, y, width, height]` in pixels of `atlas.png`.
-- `body` is the knob cap. It stays still.
-- `pointer` is the mark that shows the value, drawn pointing straight up on a clear
-  background. DJCraft turns it around the centre of the region.
-- Both are fitted to the knob cap (34 points across at 100%), so use square regions of the
-  same size. 128 pixels stays sharp up to about 375% (zoom times screen scale).
-- The coloured value arc around the knob is still painted by DJCraft, in the colour of the
-  deck.
+Two kinds of numbers:
 
-To get a working example, press **Add the sample skin with images** in Settings (or start
-with `djcraft --sample-skin`). It writes the folder `sample-steel-knobs` with a knob image
-that DJCraft draws itself. Replace `atlas.png` with your own art and press **Reload**.
+- A **region** is `[x, y, width, height]` in pixels of `atlas.png`.
+- A **slice** is `[left, top, right, bottom]`: border widths in pixels inside a region.
+  When the region is stretched, the borders keep their size and only the middle grows, so
+  corners and edges stay crisp at any size. Leave it out to stretch the whole region.
+
+`scale` says how many image pixels make one point at 100% zoom (1 to 4, default 2). Caps
+and tracks are drawn at their own size: a 56 x 32 pixel cap at scale 2 is 28 x 16 points.
+Draw at scale 2 or more so the art stays sharp when zoomed and on dense screens.
+
+| Entry | What to draw |
+| :--- | :--- |
+| `knob.body` | The cap. Stays still. Fitted to the knob (34 points across), so use a square |
+| `knob.pointer` | The value mark, pointing straight up on a clear background, same size as the body. DJCraft turns it. The coloured value arc is still painted |
+| `fader.track` | The groove of an upright fader. Stretched along the travel; its width comes from the image |
+| `fader.cap` | The cap of an upright fader, at its own size. The coloured level bar is still painted |
+| `crossfader.track`, `crossfader.cap` | The same, lying down |
+| `pad.off`, `pad.on` | A pad, dark and lit, **in greys**: DJCraft multiplies the image by the colour of the pad, so white becomes the full pad colour. Label text is black on a lit pad and the primary text colour on a dark one, so keep `on` bright and `off` dark |
+| `pad.hover`, `pad.pressed` | Optional. Without them a hovered pad shows `off` and a pressed pad shows `on` |
+| `platter.disc` | The turning part, with its mark pointing right. Fitted to the platter, so use a square. The ring that shows play and scratch, the hub and the tempo are still painted |
+| `platter.overlay` | Optional. Lies still on top of the disc: light on the grooves, for example |
+| `card.fill` | The background of cards. Stands in for fill, border, shadow and card decoration. Card opacity from Settings still applies |
+
+Leave two clear pixels between a shape and the edge of its region; otherwise the
+neighbouring region can bleed in when the image is scaled.
+
+The text checks look at the colours in `skin.json`, not at the image. If your card image
+is much lighter or darker than `card_fill`, text on it can be hard to read: keep the two
+close.
 
 Extra checks for these skins: `art` needs format 2 and a folder; `atlas.png` must be a PNG
-of at most 4096 x 4096 pixels and 16 MB; every region must lie inside the image.
+of at most 4096 x 4096 pixels and 16 MB; every region must lie inside the image; a slice
+must leave a middle.
 
 ## Checks on load
 

@@ -1,7 +1,10 @@
 # Bitmap skins for DJCraft: plan
 
-Status: 2026-12-24. Phase 1 is built (loader, texture, knob from art, sample skin); see
-`docs/SKIN_FILES.md`. Phases 2 to 5 are not built. Asked by Sandra: "plan a possible rebuild of
+Status: 2026-12-24. Phases 1 and 2 are built (loader, texture, nine-slice, art for knob,
+faders, crossfader, pads, platter and cards, sample skin with stand-in art drawn by code);
+see `docs/SKIN_FILES.md`. Not built from phase 2: buttons (they are plain egui buttons in
+many places; skinning them needs a button widget of our own first) and the frame time
+measurement. Phases 3 to 5 are not built. Asked by Sandra: "plan a possible rebuild of
 the virtual dj bitmap based skinning (read the vdj docs). we would make a pretty set of our
 own. the bitmaps would overlay the egui? how could that work?"
 
