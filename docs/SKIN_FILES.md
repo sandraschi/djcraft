@@ -88,6 +88,12 @@ To get a working example, press **Add the sample skin with images** in Settings 
 with `djcraft --sample-skin`). It writes the folder `sample-steel-console` with images that
 DJCraft draws itself. Replace `atlas.png` with your own art and press **Reload**.
 
+**Add the Warm Vintage skin** (or `djcraft --vintage-skin`) writes the folder `warm-vintage`:
+the first art set of DJCraft, with walnut plates, a brass inlay, cream knobs and fader caps,
+bakelite keys and a record with a cream label. It is drawn by code as well, so it is also a
+larger example to read (`atlas.png` is 1024 x 640). Pressing the button again replaces the
+folder, so copy it under another name before you change it.
+
 ```json
 "art": {
   "scale": 2,

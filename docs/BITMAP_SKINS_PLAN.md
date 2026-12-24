@@ -5,7 +5,10 @@ faders, crossfader, pads, platter and cards, sample skin with stand-in art drawn
 see `docs/SKIN_FILES.md`. Buttons followed: the console buttons (deck transport, hot cue
 row, mixer, effects, sampler and video strip) go through `skin_button.rs` and take `button`
 art; buttons of menus, Settings, crates and setup stay plain. Not done from phase 2: the
-frame time measurement. Phases 3 to 5 are not built. Asked by Sandra: "plan a possible rebuild of
+frame time measurement. Phase 3 has started: Sandra chose all three art routes as
+separate, switchable skins and "warm vintage" as the look of the first. The vector set is
+built (`skin_vintage.rs`, skin `warm-vintage`, drawn by code); the 3D-rendered and the
+painted set are not. Phases 3 to 5 are not built. Asked by Sandra: "plan a possible rebuild of
 the virtual dj bitmap based skinning (read the vdj docs). we would make a pretty set of our
 own. the bitmaps would overlay the egui? how could that work?"
 
