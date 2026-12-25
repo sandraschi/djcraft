@@ -1,5 +1,19 @@
 # DJCraft Build Log
 
+## 2026-12-26 - v0.7.0 Release & NSIS Installer Build
+
+- **Host:** Goliath (Windows 11, x64), Rust 1.100.1
+- **Phase 1 Audit (`TAURI_PRODUCTION_PITFALLS.md`):**
+  - Pure-Rust `egui` app: sections B-G do not apply. Per-user NSIS (`RequestExecutionLevel user`), data folder is not touched.
+  - Section I (locked exe): was missing. The installer and uninstaller now ask to close `djcraft.exe` or `djcraft-cli.exe`; a silent run stops with exit code 2 and leaves the app running.
+  - Section K: mcpb 9.9 MB, over the 5 MB target; it is one native exe, nothing else is packed.
+- **Gates:** `cargo run -p xtask -- ci` exit 0, **250 passed**; GitHub CI green on Windows, macOS and Linux for `e2e16fa`.
+- **Installer tested** (built under the test name `DjCraftTest`): install, update over a running app (2), uninstall over a running app (2), update after closing (0), uninstall (0, registry entry gone).
+- **Artifacts:** `djcraft.exe` 61,544,960 bytes, `djcraft-cli.exe` 43,286,528, `djcraft-mcp.exe` 29,238,784, `djcraft-0.7.0-setup.exe` 25,422,962, portable zip 37,754,713, `djcraft-v0.7.0.mcpb` 10,370,824.
+- **Problems and fixes:**
+  - v0.6.0 was published without checksums for the installer, zip and mcpb: the CI upload replaced `SHA256SUMS.txt`. CI now writes `SHA256SUMS-ci-builds.txt`.
+  - `target\release\djcraft-mcp.exe` is held open when an MCP client runs it from there, which blocks the release build. Set `CARGO_TARGET_DIR` to another folder for the release instead of stopping the client.
+
 ## 2026-11-23 - v0.4.0 Release & NSIS Installer Build
 
 - **Host:** Goliath (Windows 11, x64)
