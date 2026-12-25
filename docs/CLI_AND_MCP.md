@@ -11,6 +11,8 @@ GUI (`djcraft.exe`), CLI (`djcraft-cli.exe`), and MCP (`djcraft-mcp.exe`) all sh
 ```powershell
 djcraft.exe --smoke                    # Headless smoke verification and exit
 djcraft.exe --home                     # Launch in the HOME workspace (readiness, library figures, sets played)
+djcraft.exe --welcome                  # Open the welcome screen, also when it is turned off
+djcraft.exe --frame-times 240          # Draw 240 frames, print the processor time per frame, close (release build)
 djcraft.exe --booth-crate              # Launch directly in BOOTH + CRATE split view
 djcraft.exe --crates                   # Launch directly in CRATES & GIG PREP view
 djcraft.exe --four-deck                # Launch in 4-deck stacked layout

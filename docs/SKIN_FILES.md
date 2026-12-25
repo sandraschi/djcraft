@@ -85,24 +85,25 @@ To get a working example, press **Add the sample skin with images** in Settings 
 with `djcraft --sample-skin`). It writes the folder `sample-steel-console` with images that
 DJCraft draws itself. Replace `atlas.png` with your own art and press **Reload**.
 
-**Add the Warm Vintage skin** (or `djcraft --vintage-skin`) writes the folder `warm-vintage`:
-the first art set of DJCraft, with walnut plates, a brass inlay, cream knobs and fader caps,
-bakelite keys and a record with a cream label. It is drawn by code as well, so it is also a
-larger example to read (`atlas.png` is 1024 x 640). Pressing the button again replaces the
-folder, so copy it under another name before you change it.
+Three art sets are built in. They are in the skin list from the start and need no file:
 
-**Add Warm Vintage (3D)** (or `djcraft --vintage-3d-skin`) writes `warm-vintage-3d`: the same
-skin with its knob, keys, pads, fader caps, card plate and record modelled and rendered in
-Blender. It uses the same regions and colours, so the two can be compared piece by piece.
-Its `atlas.png` is built into DJCraft; the script that renders it is
-`tools/skin-art/warm_vintage_3d.py` (`blender -b -P tools/skin-art/warm_vintage_3d.py -- <folder>`).
+- `warm-vintage`, **Warm Vintage**: walnut plates, a brass inlay, cream knobs and fader
+  caps, bakelite keys and a record with a cream label, all drawn by code.
+- `warm-vintage-3d`, **Warm Vintage (3D)**: the same skin with its knob, keys, pads, fader
+  caps, card plate and record modelled and rendered in Blender. It uses the same regions
+  and colours, so the two can be compared piece by piece. The script that renders it is
+  `tools/skin-art/warm_vintage_3d.py` (`blender -b -P tools/skin-art/warm_vintage_3d.py -- <folder>`).
+- `warm-vintage-painted`, **Warm Vintage (painted)**: the rendered pieces repainted in
+  gouache by an image model. The script `tools/skin-art/warm_vintage_painted.py` hands each
+  piece of the rendered atlas to FLUX.2 klein 4B (Apache-2.0) in a ComfyUI that runs on
+  your machine, cuts the answer back to the outline of the rendered piece and brings it to
+  the same brightness, so regions, colours and text contrast stay those of the other two
+  sets. Nothing is sent to a service.
 
-`Add Warm Vintage (painted)` (or `--vintage-painted-skin`) writes `warm-vintage-painted`:
-the rendered pieces repainted in gouache by an image model. The script
-`tools/skin-art/warm_vintage_painted.py` hands each piece of the rendered atlas to
-FLUX.2 klein 4B (Apache-2.0) in a ComfyUI that runs on your machine, cuts the answer back
-to the outline of the rendered piece and brings it to the same brightness, so regions,
-colours and text contrast stay those of the other two sets. Nothing is sent to a service.
+`djcraft --skin <name>` picks one for a single run. To change one, choose it and press
+**Save the current skin as a file**: that writes the folder `my-skin` with `skin.json` and
+`atlas.png` (1024 x 640). A folder in the skins folder that has the name of a built-in set
+is used instead of it.
 
 ```json
 "art": {

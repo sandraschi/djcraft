@@ -4,13 +4,13 @@ Status: 2026-12-24. Phases 1 and 2 are built (loader, texture, nine-slice, art f
 faders, crossfader, pads, platter and cards, sample skin with stand-in art drawn by code);
 see `docs/SKIN_FILES.md`. Buttons followed: the console buttons (deck transport, hot cue
 row, mixer, effects, sampler and video strip) go through `skin_button.rs` and take `button`
-art; buttons of menus, Settings, crates and setup stay plain. Not done from phase 2: the
-frame time measurement. Phase 3 has started: Sandra chose all three art routes as
+art; buttons of menus, Settings, crates and setup stay plain. Frame time was measured on
+2026-12-25 (section 7, phase 2). Phase 3 is built: Sandra chose all three art routes as
 separate, switchable skins and "warm vintage" as the look of the first. The vector set is
 built (`skin_vintage.rs`, skin `warm-vintage`, drawn by code). The 3D-rendered set is built
 too (skin `warm-vintage-3d`, same regions and colours, rendered by
 `tools/skin-art/warm_vintage_3d.py` in Blender 5.3, atlas kept in
-`crates/djcraft-app/assets/skins/`). The painted set is built too (`warm-vintage-painted`, `tools/skin-art/warm_vintage_painted.py`: FLUX.2 klein 4B in ComfyUI repaints each rendered piece, outlines are kept). Card plates can be tiled (`tile`, mirrored repeats) and meters, platter hub and resting ring follow the skin colours. Phases 3 to 5 are not built. Asked by Sandra: "plan a possible rebuild of
+`crates/djcraft-app/assets/skins/`). The painted set is built too (`warm-vintage-painted`, `tools/skin-art/warm_vintage_painted.py`: FLUX.2 klein 4B in ComfyUI repaints each rendered piece, outlines are kept). Card plates can be tiled (`tile`, mirrored repeats) and meters, platter hub and resting ring follow the skin colours. The three sets are built in and listed without a file on disk. Phases 4 and 5 are not built. Asked by Sandra: "plan a possible rebuild of
 the virtual dj bitmap based skinning (read the vdj docs). we would make a pretty set of our
 own. the bitmaps would overlay the egui? how could that work?"
 
@@ -180,6 +180,11 @@ Each phase ends with something that can be looked at.
 2. **The hardware controls.** Fader, crossfader, pads, transport buttons, platter, card
    backgrounds. Check: every control falls back to vector when its art is removed from the
    file; frame time measured before and after on the busiest workspace.
+   Measured 2026-12-25 with `--frame-times 240`, release build, live workspace, demo deck
+   playing, processor time per frame without the wait for the display (the time the graphics
+   card needs is not in it). Mean of two runs: Carbon Deck 2.9 ms, Baroque Gold 3.0,
+   Warm Vintage 2.8, 3D 2.8, painted 2.9; p95 between 3.6 and 4.4. Four-deck layout: Carbon
+   Deck 3.1, painted 3.1. Images cost nothing that can be measured.
 3. **First art set.** The two skins of section 6, shipped as files next to the built-in
    ones. Check: screenshots of every workspace in both.
 4. **Gallery** (the earlier idea): an index file in a public repository, a picker that
