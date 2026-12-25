@@ -54,9 +54,11 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Generate SHA256SUMS.txt
+      # Not SHA256SUMS.txt: that name belongs to scripts/release.ps1 (installer, zip, mcpb,
+      # plain exes), and the later upload would replace it.
+      - name: Generate SHA256SUMS-ci-builds.txt
         working-directory: artifacts
-        run: sha256sum * > SHA256SUMS.txt
+        run: sha256sum * > SHA256SUMS-ci-builds.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: artifacts/*

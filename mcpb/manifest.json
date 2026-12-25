@@ -3,7 +3,7 @@
   "name": "djcraft",
   "display_name": "DjCraft",
   "version": "__VERSION__",
-  "description": "DjCraft MCP server (3 tools).",
+  "description": "DjCraft MCP server: decks, transitions, crates, library import, analysis and stems.",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -26,6 +26,7 @@
       "win32"
     ]
   },
+  "tools_generated": true,
   "tools": [
     {
       "name": "djcraft_status",

@@ -77,6 +77,30 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_saved_as_a_folder_loads_again_with_its_images() {
+        let dir = std::env::temp_dir().join(format!("djcraft-skin-copy-{}", std::process::id()));
+        for skin in built_in_skins() {
+            let folder = dir.join(&skin.id);
+            std::fs::create_dir_all(&folder).expect("folder");
+            let text = skin_text_with_art(
+                "Copy",
+                &skin.palette,
+                CardDecorStyle::Clean,
+                BackdropStyle::Solid,
+                skin.art_doc.clone(),
+            );
+            std::fs::write(folder.join(crate::skin_files::FOLDER_SKIN_FILE), text).expect("json");
+            let atlas = built_in_art(&skin.id).expect("art").atlas;
+            crate::skin_art::write_atlas(&folder, &atlas).expect("atlas");
+        }
+        let (skins, problems) = crate::skin_files::read_skin_files(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(skins.len(), SETS.len());
+        assert!(skins.iter().all(|s| s.art.is_some() && !s.built_in));
+    }
+
+    #[test]
     fn a_skin_on_disk_replaces_the_built_in_one_with_its_id() {
         let mut edited = built_in_skins().remove(1);
         edited.built_in = false;

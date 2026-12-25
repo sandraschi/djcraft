@@ -410,6 +410,75 @@ mod tests {
         picked
     }
 
+    /// Clicks the middle of the text `label`; gives what was picked and the checkbox.
+    fn click(label: &str) -> (Option<WelcomeAction>, bool) {
+        fn find(shape: &egui::Shape, label: &str) -> Option<Pos2> {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text() == label => {
+                    Some(t.visual_bounding_rect().center())
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| find(s, label)),
+                _ => None,
+            }
+        }
+        let ctx = egui::Context::default();
+        let ready = [
+            (true, "a".to_string()),
+            (false, "b".to_string()),
+            (true, "c".to_string()),
+        ];
+        let (mut picked, mut show, mut target) = (None, true, None);
+        // Two frames to settle, then move, press and release.
+        for step in 0..5 {
+            let events = match (step, target) {
+                (2, Some(at)) => vec![egui::Event::PointerMoved(at)],
+                (3 | 4, Some(pos)) => vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: step == 3,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                _ => Vec::new(),
+            };
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    pos2(0.0, 0.0),
+                    vec2(1400.0, 900.0),
+                )),
+                time: Some(f64::from(step) * 0.05),
+                events,
+                ..egui::RawInput::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let ctx = ui.ctx().clone();
+                let now = draw(&ctx, &SkinId::default().palette(), &ready, &mut show);
+                picked = picked.or(now);
+            });
+            target = output.shapes.iter().find_map(|s| find(&s.shape, label));
+            assert!(
+                target.is_some() || step == 0,
+                "{label} is not on the screen"
+            );
+            output.textures_delta.clear();
+        }
+        (picked, show)
+    }
+
+    #[test]
+    fn every_button_does_what_it_says() {
+        for (label, action) in [
+            ("Start setup", WelcomeAction::SetUp),
+            ("Open the decks", WelcomeAction::Play),
+            ("Open the crates", WelcomeAction::Browse),
+            ("Help", WelcomeAction::Help),
+            ("Enter DJCraft", WelcomeAction::Enter),
+        ] {
+            assert_eq!(click(label), (Some(action), true), "{label}");
+        }
+        assert_eq!(click("Show this welcome screen on startup"), (None, false));
+        assert_eq!(click("2. Play"), (None, true));
+    }
+
     #[test]
     fn it_stays_inside_a_small_screen_even_with_a_long_device_name() {
         let ctx = egui::Context::default();
