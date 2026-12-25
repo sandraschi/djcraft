@@ -70,9 +70,11 @@ pub(crate) struct SkinFile {
     pub(crate) decor: Option<CardDecorStyle>,
     pub(crate) backdrop: Option<BackdropStyle>,
     /// What the file says about images, before the image is read.
-    art_doc: Option<ArtDoc>,
+    pub(crate) art_doc: Option<ArtDoc>,
     /// The images, for a skin folder whose atlas loaded.
     pub(crate) art: Option<LoadedArt>,
+    /// Comes with DJCraft: there is no file, and `art` is filled when the skin is chosen.
+    pub(crate) built_in: bool,
 }
 
 fn hex(color: Color32) -> String {
@@ -190,11 +192,13 @@ pub(crate) fn parse_skin(id: &str, text: &str) -> Result<SkinFile, String> {
         backdrop: doc.backdrop,
         art_doc: doc.art,
         art: None,
+        built_in: false,
     })
 }
 
-/// The text of a skin file for `palette`.
-pub(crate) fn skin_text(
+/// The text of a skin file for `palette`, without images.
+#[cfg(test)]
+fn skin_text(
     name: &str,
     palette: &SkinPalette,
     decor: CardDecorStyle,
@@ -317,18 +321,18 @@ pub(crate) fn read_skin_files(dir: &Path) -> (Vec<SkinFile>, Vec<String>) {
     (skins, problems)
 }
 
-/// A file name in `dir` that is free: `my-skin.json`, `my-skin-2.json`, ...
-pub(crate) fn free_file(dir: &Path, stem: &str) -> PathBuf {
+/// A skin id that is free in `dir`, as a file and as a folder: `my-skin`, `my-skin-2`, ...
+pub(crate) fn free_id(dir: &Path, stem: &str) -> String {
     (1..)
         .map(|n| {
             if n == 1 {
-                dir.join(format!("{stem}.json"))
+                stem.to_string()
             } else {
-                dir.join(format!("{stem}-{n}.json"))
+                format!("{stem}-{n}")
             }
         })
-        .find(|path| !path.exists())
-        .unwrap_or_else(|| dir.join(format!("{stem}.json")))
+        .find(|id| !dir.join(id).exists() && !dir.join(format!("{id}.json")).exists())
+        .unwrap_or_else(|| stem.to_string())
 }
 
 #[cfg(test)]
@@ -441,8 +445,8 @@ mod tests {
             problems[0].starts_with("bad.json: not a skin file"),
             "{problems:?}"
         );
-        assert_eq!(free_file(&dir, "b"), dir.join("b-2.json"));
-        assert_eq!(free_file(&dir, "new"), dir.join("new.json"));
+        assert_eq!(free_id(&dir, "b"), "b-2");
+        assert_eq!(free_id(&dir, "new"), "new");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

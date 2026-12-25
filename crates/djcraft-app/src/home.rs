@@ -245,7 +245,7 @@ impl DjCraftApp {
     /// Counts the library when the page opens and again every [`REFRESH_EVERY`]. Only the first
     /// count runs here; later ones run on a worker thread with their own database connection,
     /// so a large library does not make the window stutter.
-    fn refresh_home_stats(&mut self) {
+    pub(crate) fn refresh_home_stats(&mut self) {
         if let Some(pending) = &self.home.pending {
             match pending.try_recv() {
                 Ok(Ok(stats)) => {
@@ -292,6 +292,12 @@ impl DjCraftApp {
             Some(Err(error)) => self.home.error = Some(error.to_string()),
             None => self.home.error = Some("The library database is not open.".to_string()),
         }
+    }
+
+    /// Tracks in the library at the last count, demo tracks left out; `None` when it could not
+    /// be read.
+    pub(crate) fn home_track_count(&self) -> Option<u64> {
+        self.home.stats.as_ref().map(|stats| stats.tracks)
     }
 
     pub(crate) fn render_home_workspace(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {

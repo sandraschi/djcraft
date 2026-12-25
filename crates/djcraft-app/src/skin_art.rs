@@ -273,14 +273,16 @@ pub(crate) fn load_art(dir: &Path, doc: &ArtDoc) -> Result<LoadedArt, String> {
         return Err(format!("{ATLAS_FILE} is larger than 16 MB"));
     }
     let bytes = std::fs::read(&path).map_err(|e| format!("{ATLAS_FILE}: {e}"))?;
-    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+    check_art(doc, decode_atlas(&bytes)?)
+}
+
+/// The picture in the PNG file `bytes`.
+pub(crate) fn decode_atlas(bytes: &[u8]) -> Result<ColorImage, String> {
+    let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
         .map_err(|e| format!("{ATLAS_FILE} is not a readable PNG: {e}"))?
         .to_rgba8();
     let size = [image.width() as usize, image.height() as usize];
-    check_art(
-        doc,
-        ColorImage::from_rgba_unmultiplied(size, image.as_raw()),
-    )
+    Ok(ColorImage::from_rgba_unmultiplied(size, image.as_raw()))
 }
 
 impl LoadedArt {

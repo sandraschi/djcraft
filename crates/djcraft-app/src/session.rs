@@ -94,7 +94,8 @@ impl DjCraftApp {
 
     /// Call once at startup, before the first frame: reloads the decks of a session that did
     /// not shut down normally, then marks the new session as running.
-    pub(crate) fn restore_crashed_session(&mut self) {
+    /// Gives true when decks are being reloaded.
+    pub(crate) fn restore_crashed_session(&mut self) -> bool {
         let decks = read_snapshot()
             .map(|s| s.decks_to_restore())
             .unwrap_or_default();
@@ -129,13 +130,14 @@ impl DjCraftApp {
             write_snapshot(&SessionSnapshot::default());
         }
         self.session_saved_at = Instant::now();
+        restored > 0
     }
 
     /// Call once per UI frame. Does not save while decks are still being restored, so a second
     /// crash during the reload does not lose the positions.
     pub(crate) fn tick_session_autosave(&mut self) {
         // A screenshot run must not overwrite the snapshot of a real session.
-        if self.screenshot_out.is_some() {
+        if self.screenshot_out.is_some() || self.frame_times.is_some() {
             return;
         }
         if self.session_saved_at.elapsed() < AUTOSAVE_EVERY || !self.pending_loads.is_empty() {
@@ -151,7 +153,7 @@ impl DjCraftApp {
 
     /// Call on normal shutdown.
     pub(crate) fn mark_session_clean(&self) {
-        if self.screenshot_out.is_some() {
+        if self.screenshot_out.is_some() || self.frame_times.is_some() {
             return;
         }
         write_snapshot(&self.session_snapshot(true));

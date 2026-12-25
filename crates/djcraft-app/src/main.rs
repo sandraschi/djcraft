@@ -7,6 +7,7 @@ mod controller_mapping;
 mod crash;
 mod crate_view;
 mod docks;
+mod frame_times;
 mod fx_rack;
 mod home;
 mod lighting_dock;
@@ -17,6 +18,7 @@ mod set_and_rooms;
 mod settings;
 mod setup;
 mod skin_art;
+mod skin_built_in;
 mod skin_button;
 mod skin_draw;
 mod skin_files;
@@ -30,6 +32,7 @@ mod theme;
 mod touch_remote;
 mod track_load;
 mod video;
+mod welcome;
 mod widget_controls;
 mod widgets;
 
@@ -101,15 +104,12 @@ struct Args {
     /// Write the sample skin with images into the skins folder and use it for this run.
     #[arg(long)]
     sample_skin: bool,
-    /// Write the Warm Vintage skin with images into the skins folder and use it for this run.
+    /// Open the welcome screen, whether or not it is turned off.
     #[arg(long)]
-    vintage_skin: bool,
-    /// Write the Warm Vintage (3D) skin, rendered in Blender, into the skins folder and use it for this run.
-    #[arg(long)]
-    vintage_3d_skin: bool,
-    /// Write the Warm Vintage (painted) skin, painted by an image model, into the skins folder and use it for this run.
-    #[arg(long)]
-    vintage_painted_skin: bool,
+    welcome: bool,
+    /// Draw this many frames, print how long the processor worked on them, and exit.
+    #[arg(long, value_name = "FRAMES")]
+    frame_times: Option<usize>,
     /// Open the Music Sources window at start.
     #[arg(long)]
     music_sources: bool,
@@ -599,6 +599,8 @@ struct DjCraftApp {
     show_music_sources: bool,
     file_skins: Vec<skin_files::SkinFile>,
     file_skin_problems: Vec<String>,
+    welcome: welcome::WelcomeState,
+    frame_times: Option<frame_times::FrameTimes>,
     /// The image of the chosen skin as a texture, with the id of that skin.
     skin_texture: Option<(String, egui::TextureHandle)>,
     music_sources_plex: Option<music_sources::PlexSummary>,
@@ -922,6 +924,8 @@ impl DjCraftApp {
             show_music_sources: false,
             file_skins: Vec::new(),
             file_skin_problems: Vec::new(),
+            welcome: welcome::WelcomeState::load(),
+            frame_times: None,
             skin_texture: None,
             music_sources_plex: None,
             show_help_center: false,
@@ -3262,7 +3266,14 @@ impl eframe::App for DjCraftApp {
         self.mark_session_clean();
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        if let Some(times) = &mut self.frame_times {
+            if let Some(line) = times.note(frame.info().cpu_usage) {
+                println!("{line}");
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            ui.ctx().request_repaint();
+        }
         if let Some(msg) = self.audio_out.recover_if_lost() {
             self.status_msg = msg;
         }
@@ -3287,6 +3298,8 @@ impl eframe::App for DjCraftApp {
             self.typography_applied = true;
         }
         ctx.set_visuals(palette.to_visuals(self.prefs.backdrop != BackdropStyle::Solid));
+        // Before the keys below are read, so Escape closes it and does nothing else.
+        self.welcome_ui(&ctx, &palette);
         let dt_vis = ctx.input(|i| i.stable_dt).clamp(0.004, 0.05);
         self.backdrop_time += dt_vis;
         let active_decks = [
@@ -4191,6 +4204,10 @@ impl eframe::App for DjCraftApp {
                         ui.close();
                     }
                     ui.separator();
+                    if ui.button("Welcome Screen...").clicked() {
+                        self.welcome.open = true;
+                        ui.close();
+                    }
                     if ui.button("Getting Started...").clicked() {
                         self.open_help_tab(HelpTab::GetStarted);
                         ui.close();
@@ -4980,30 +4997,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Err(e) => eprintln!("Sample skin not written: {e}"),
         }
     }
-    if args.vintage_skin {
-        match app.write_vintage_skin() {
-            Ok(id) => {
-                let _ = app.apply_file_skin(&id);
-            }
-            Err(e) => eprintln!("Warm Vintage skin not written: {e}"),
-        }
-    }
-    if args.vintage_3d_skin {
-        match app.write_vintage_3d_skin() {
-            Ok(id) => {
-                let _ = app.apply_file_skin(&id);
-            }
-            Err(e) => eprintln!("Warm Vintage (3D) skin not written: {e}"),
-        }
-    }
-    if args.vintage_painted_skin {
-        match app.write_vintage_painted_skin() {
-            Ok(id) => {
-                let _ = app.apply_file_skin(&id);
-            }
-            Err(e) => eprintln!("Warm Vintage (painted) skin not written: {e}"),
-        }
-    }
     if args.four_deck {
         app.prefs.four_deck_layout = true;
     }
@@ -5021,12 +5014,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         app.prev_workspace_mode = WorkspaceMode::Home;
     }
     app.screenshot_out = args.screenshot;
-    if app.screenshot_out.is_none() {
-        app.restore_crashed_session();
+    app.frame_times = args.frame_times.map(frame_times::FrameTimes::new);
+    if app.frame_times.is_some() {
+        // The demo deck plays from the start; a measurement should not be heard.
+        app.orch.master_muted = true;
+    }
+    if app.screenshot_out.is_none() && app.frame_times.is_none() {
+        let restored = app.restore_crashed_session();
         app.sync_library_folders_on_start();
         if !app.prefs.setup_done {
             app.open_setup();
         }
+        let named_screen = args.home
+            || args.crates
+            || args.booth_crate
+            || args.settings
+            || args.setup
+            || args.music_sources;
+        // After a crash the decks matter, not a greeting.
+        if !restored && !named_screen {
+            app.welcome.open_on_startup();
+        }
+    }
+    if args.welcome {
+        app.welcome.open = true;
     }
     if args.setup {
         app.open_setup();
@@ -5073,6 +5084,7 @@ mod tests {
             ("theme.rs", include_str!("theme.rs")),
             ("touch_remote.rs", include_str!("touch_remote.rs")),
             ("video.rs", include_str!("video.rs")),
+            ("welcome.rs", include_str!("welcome.rs")),
             ("widgets.rs", include_str!("widgets.rs")),
         ];
         for (file, src) in sources {

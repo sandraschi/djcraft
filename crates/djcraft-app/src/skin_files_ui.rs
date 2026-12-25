@@ -11,7 +11,7 @@ impl DjCraftApp {
         let (skins, problems) = skins_dir()
             .map(|dir| read_skin_files(&dir))
             .unwrap_or_default();
-        self.file_skins = skins;
+        self.file_skins = crate::skin_built_in::with_built_in(skins);
         self.file_skin_problems = problems;
         // The image of a skin may have changed on disk.
         self.skin_texture = None;
@@ -19,6 +19,7 @@ impl DjCraftApp {
 
     /// The colours of the chosen skin and, when it has images, its art as a texture.
     pub(crate) fn skinned_palette(&mut self, ctx: &egui::Context) -> SkinPalette {
+        self.load_built_in_art();
         let mut palette = self.base_palette();
         let wanted = self
             .chosen_file_skin()
@@ -49,6 +50,27 @@ impl DjCraftApp {
         palette
     }
 
+    /// Fills in the images of a built-in art set the first time it is the chosen skin.
+    fn load_built_in_art(&mut self) {
+        if self.prefs.skin != SkinId::Custom {
+            return;
+        }
+        let Some(id) = self.prefs.skin_file.as_deref() else {
+            return;
+        };
+        let waiting = |skin: &&mut SkinFile| skin.id == id && skin.built_in && skin.art.is_none();
+        if let Some(skin) = self.file_skins.iter_mut().find(waiting) {
+            match crate::skin_built_in::built_in_art(id) {
+                Ok(art) => skin.art = Some(art),
+                Err(problem) => {
+                    // Its colours still work; do not try again on every frame.
+                    skin.built_in = false;
+                    self.file_skin_problems.push(format!("{id}: {problem}"));
+                }
+            }
+        }
+    }
+
     /// Writes the sample skin with images into the skins folder and gives its id. Its
     /// images are drawn by code (`skin_sample::sample_atlas`), so no image file ships with DJCraft.
     pub(crate) fn write_sample_skin(&mut self) -> Result<String, String> {
@@ -64,60 +86,6 @@ impl DjCraftApp {
         let atlas = crate::skin_sample::sample_atlas(colours.card_fill, colours.card_border);
         self.write_skin_folder("sample-steel-console", &text, |dir| {
             crate::skin_art::write_atlas(dir, &atlas)
-        })
-    }
-
-    /// Writes the Warm Vintage skin into the skins folder and gives its id. Like the sample
-    /// its images are drawn by code (`skin_vintage::atlas`).
-    pub(crate) fn write_vintage_skin(&mut self) -> Result<String, String> {
-        let text = skin_text_with_art(
-            crate::skin_vintage::NAME,
-            &crate::skin_vintage::palette(),
-            crate::skins::CardDecorStyle::Clean,
-            crate::skins::BackdropStyle::Solid,
-            Some(crate::skin_vintage::art_doc()),
-        );
-        self.write_skin_folder(crate::skin_vintage::ID, &text, |dir| {
-            crate::skin_art::write_atlas(dir, &crate::skin_vintage::atlas())
-        })
-    }
-
-    /// Writes the Warm Vintage (3D) skin: the colours and regions of Warm Vintage with the
-    /// atlas that was rendered in Blender and is built into DJCraft.
-    pub(crate) fn write_vintage_3d_skin(&mut self) -> Result<String, String> {
-        self.write_vintage_image_skin(
-            crate::skin_vintage::ID_3D,
-            crate::skin_vintage::NAME_3D,
-            crate::skin_vintage::ATLAS_3D_PNG,
-        )
-    }
-
-    /// Writes the Warm Vintage (painted) skin: the same, with the atlas an image model
-    /// painted from the rendered pieces.
-    pub(crate) fn write_vintage_painted_skin(&mut self) -> Result<String, String> {
-        self.write_vintage_image_skin(
-            crate::skin_vintage::ID_PAINTED,
-            crate::skin_vintage::NAME_PAINTED,
-            crate::skin_vintage::ATLAS_PAINTED_PNG,
-        )
-    }
-
-    /// A Warm Vintage skin whose atlas is a PNG file built into DJCraft.
-    fn write_vintage_image_skin(
-        &mut self,
-        id: &str,
-        name: &str,
-        png: &[u8],
-    ) -> Result<String, String> {
-        let text = skin_text_with_art(
-            name,
-            &crate::skin_vintage::palette(),
-            crate::skins::CardDecorStyle::Clean,
-            crate::skins::BackdropStyle::Solid,
-            Some(crate::skin_vintage::art_doc()),
-        );
-        self.write_skin_folder(id, &text, |dir| {
-            std::fs::write(dir.join(crate::skin_art::ATLAS_FILE), png).map_err(|e| e.to_string())
         })
     }
 
@@ -195,22 +163,37 @@ impl DjCraftApp {
             self.status_msg = "No folder for application data".to_string();
             return;
         };
-        let text = skin_text(
+        let art = self
+            .chosen_file_skin()
+            .and_then(|skin| Some((skin.art_doc.clone()?, skin.art.clone()?.atlas)));
+        let (doc, atlas) = art.unzip();
+        let text = skin_text_with_art(
             &format!("My {}", self.skin_label()),
             &self.base_palette(),
             self.prefs.card_decor,
             self.prefs.backdrop,
+            doc,
         );
-        let written = std::fs::create_dir_all(&dir).and_then(|()| {
-            let path = free_file(&dir, "my-skin");
-            std::fs::write(&path, text).map(|()| path)
-        });
+        let id = free_id(&dir, "my-skin");
+        // A skin with images is a folder, so that its image is there to edit as well.
+        let written = match atlas {
+            Some(atlas) => self
+                .write_skin_folder(&id, &text, |dir| crate::skin_art::write_atlas(dir, &atlas))
+                .map(|id| dir.join(id)),
+            None => {
+                let path = dir.join(format!("{id}.json"));
+                std::fs::create_dir_all(&dir)
+                    .and_then(|()| std::fs::write(&path, text))
+                    .map(|()| path)
+                    .map_err(|e| e.to_string())
+            }
+        };
         match written {
             Ok(path) => {
-                self.status_msg = format!("Skin file written: {}", path.display());
+                self.status_msg = format!("Skin written: {}", path.display());
                 self.reload_skin_files();
             }
-            Err(e) => self.status_msg = format!("Skin file not written: {e}"),
+            Err(e) => self.status_msg = format!("Skin not written: {e}"),
         }
     }
 
@@ -220,8 +203,8 @@ impl DjCraftApp {
         let folder = skins_dir().map(|dir| dir.display().to_string());
         ui.label(
             egui::RichText::new(format!(
-                "A skin file sets the colours of DJCraft. Put .json files into {} and press \
-                 Reload. Format: docs/SKIN_FILES.md.",
+                "The Warm Vintage skins come with DJCraft. A skin file of your own sets the \
+                 colours: put .json files into {} and press Reload. Format: docs/SKIN_FILES.md.",
                 folder.as_deref().unwrap_or("the skins folder")
             ))
             .small()
@@ -254,9 +237,6 @@ impl DjCraftApp {
                 }
             }
         });
-        if self.file_skins.is_empty() {
-            ui.label(egui::RichText::new("No skin files yet.").color(palette.text_primary));
-        }
         for problem in &self.file_skin_problems {
             ui.label(
                 egui::RichText::new(format!("Not loaded: {problem}")).color(palette.text_primary),
@@ -265,7 +245,10 @@ impl DjCraftApp {
         ui.horizontal(|ui| {
             if ui
                 .button("Save the current skin as a file")
-                .on_hover_text("Writes my-skin.json with the colours in use. Edit it, then Reload.")
+                .on_hover_text(
+                    "Writes my-skin.json with the colours in use, or for a skin with images the \
+                     folder my-skin with skin.json and atlas.png. Edit it, then Reload.",
+                )
                 .clicked()
             {
                 self.save_skin_copy();
@@ -283,54 +266,6 @@ impl DjCraftApp {
                         self.set_file_skin(&id);
                     }
                     Err(e) => self.status_msg = format!("Sample skin not written: {e}"),
-                }
-            }
-            if ui
-                .button("Add the Warm Vintage skin")
-                .on_hover_text(
-                    "Writes the folder warm-vintage with skin.json and atlas.png: walnut plates, \
-                     brass, cream knobs and bakelite keys. Replaces the folder if it is there.",
-                )
-                .clicked()
-            {
-                match self.write_vintage_skin() {
-                    Ok(id) => {
-                        self.set_file_skin(&id);
-                    }
-                    Err(e) => self.status_msg = format!("Warm Vintage skin not written: {e}"),
-                }
-            }
-            if ui
-                .button("Add Warm Vintage (3D)")
-                .on_hover_text(
-                    "Writes the folder warm-vintage-3d: the Warm Vintage skin with its knobs, keys, \
-                     caps and plates modelled and rendered in 3D. Replaces the folder if it is there.",
-                )
-                .clicked()
-            {
-                match self.write_vintage_3d_skin() {
-                    Ok(id) => {
-                        self.set_file_skin(&id);
-                    }
-                    Err(e) => self.status_msg = format!("Warm Vintage (3D) skin not written: {e}"),
-                }
-            }
-            if ui
-                .button("Add Warm Vintage (painted)")
-                .on_hover_text(
-                    "Writes the folder warm-vintage-painted: the Warm Vintage skin with its knobs, \
-                     keys, caps and plates painted in gouache by an image model. Replaces the folder \
-                     if it is there.",
-                )
-                .clicked()
-            {
-                match self.write_vintage_painted_skin() {
-                    Ok(id) => {
-                        self.set_file_skin(&id);
-                    }
-                    Err(e) => {
-                        self.status_msg = format!("Warm Vintage (painted) skin not written: {e}")
-                    }
                 }
             }
             if ui.button("Reload").clicked() {
