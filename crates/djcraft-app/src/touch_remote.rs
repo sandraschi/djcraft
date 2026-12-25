@@ -191,6 +191,9 @@ fn handle_client(
     tx: &Sender<TouchRemoteAction>,
     required_pin: &str,
 ) {
+    // Windows and macOS hand the listener's non-blocking mode on to the connection; without
+    // this a request that is still on its way is dropped instead of waited for.
+    let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
 
@@ -330,6 +333,19 @@ mod tests {
         let mut out = String::new();
         s.read_to_string(&mut out).expect("read");
         out
+    }
+
+    #[test]
+    fn a_request_that_arrives_after_the_connection_is_answered() {
+        let srv = TouchRemoteServer::start(0, String::new()).expect("bind ephemeral port");
+        let mut s = TcpStream::connect(("127.0.0.1", srv.port)).expect("connect");
+        // As over Wi-Fi: the server has accepted, the request is still on its way.
+        std::thread::sleep(Duration::from_millis(200));
+        let mut out = String::new();
+        let done = s
+            .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .and_then(|()| s.read_to_string(&mut out));
+        assert!(done.is_ok() && out.contains("200 OK"), "{done:?} {out:?}");
     }
 
     #[test]

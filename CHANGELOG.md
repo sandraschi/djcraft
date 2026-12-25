@@ -4,6 +4,8 @@ All notable changes to DJCraft are documented in this file.
 
 ## Unreleased
 
+- fix(app): the touch remote no longer drops requests that arrive a moment after the connection, as they do over Wi-Fi (Windows and macOS)
+
 ## 0.7.0 - 2026-12-25
 
 - fix(installer): the installer and uninstaller ask to close DJCraft or its CLI when they are running; a silent run stops with exit code 2
