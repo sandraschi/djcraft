@@ -4,6 +4,10 @@ All notable changes to DJCraft are documented in this file.
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-25
+
+- fix(installer): the installer and uninstaller ask to close DJCraft or its CLI when they are running; a silent run stops with exit code 2
+- fix(release): the CI builds publish their checksums as `SHA256SUMS-ci-builds.txt`, so they no longer replace `SHA256SUMS.txt`; the MCP bundle no longer claims to have 3 tools
 - feat(app): welcome screen on the craft 3-3-1 pattern: one line of identity, three starter cards (set up your gear, play, prepare your crates), three readiness pills from the running application (sound, controller, library) and a remembered "Show this welcome screen on startup". `Help -> Welcome Screen...` and `--welcome` open it again, Escape closes it. It stays away after a crash that reloads decks and when DJCraft is started on a named screen.
 - feat(app): the three Warm Vintage skins are in the skin list from the start; nothing has to be written first. `--skin warm-vintage`, `warm-vintage-3d` or `warm-vintage-painted` picks one. A skin folder with the same name in the skins folder wins. "Save the current skin as a file" writes a folder with `atlas.png` when the skin has images. Replaces the three "Add Warm Vintage" buttons and the options `--vintage-skin`, `--vintage-3d-skin` and `--vintage-painted-skin`.
 - feat(app): `--frame-times <n>` draws n frames, prints how long the processor worked on them and closes; the master is muted meanwhile.

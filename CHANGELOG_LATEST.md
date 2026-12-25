@@ -1,20 +1,44 @@
-# DjCraft v0.6.0
+# DjCraft v0.7.0
 
-Changes since v0.5.0:
+Changes since v0.6.0:
 
-- Native DirectML GPU / CPU batch stemming (`Batch Stem Crate` & `Batch Stem Folder`) via `djcraft-stems` with cross-process `heavy.lock` (removes Python `demucs` runtime dependency from the GUI)
-- Crates GUI views for Duplicate Track Finder and Live Setlist History (with `.txt` / `.cue` / `.csv` export)
-- Live bidirectional MIDI LED output (`midir::MidiOutputConnection` diff-only LED sync)
-- `Settings -> Stems & Models (GPU)` panel showing `models-v2` DirectML status + folder pack installer
-- Deck 1-tap Stem Pads (`ACAP` / `INST` / `DRUMS` / `FULL`) and live Key Shift (`-12..+12` semitones) + 1-click Camelot `MATCH`
-- ClubCraft Phase 2 analysis: Club Energy `1..=10`, non-destructive Auto-Cues (`Start`, `Mix In`, `Build`, `Drop`, `Break`, `Mix Out`), and Rekordbox XML Hot Cues `A..H` + `<TEMPO>` beatgrid import/export
-- Storytold `craft-audio-dsp` master bus insert (`simple_eq`, -3 dB peak compressor, BS.1770 integrated loudness)
-- Storytold `craft-i18n` shared plumbing with 6 embedded locale TSV catalogs (`de`, `es`, `fr`, `ja`, `ko`, `zh`)
-- MCP `initialize` `protocolVersion` negotiation and expanded `HELP.md`
+**Getting started**
+
+- Welcome screen with three starter cards and live status of sound, controller and library. It can be turned off; `Help -> Welcome Screen...` opens it again
+- First-run setup: sound output and headphones, controller, music folders, and import from the DJ programs found on the computer
+- Home workspace: what is ready, library figures, tempo and key charts, sets played
+
+**Music and imports**
+
+- Whole-library import from Serato, VirtualDJ, rekordbox (XML and the USB stick or SD card made for club players), Traktor, Engine DJ and Mixxx, with tempo, key, rating, hot cues and playlists where the source has them
+- Plex Media Server as a music source, including playing tracks from the server when the files are not reachable
+- Music folders are remembered and checked for new files at every start
+- Mixxx controller mappings run with their JavaScript part; a known controller connects by itself when it is plugged in
+
+**Safer on stage**
+
+- After a crash the decks are reloaded, paused, at their last positions, and a crash log is written
+- Sound comes back by itself after a device is unplugged or its driver resets
+- Loading a track no longer freezes the window; the window no longer shares a lock with the sound thread; dropouts are counted in `Settings -> Audio`
+- Choose the sound output and buffer size in `Settings -> Audio`
+
+**Looks**
+
+- Three built-in Warm Vintage skins: drawn, rendered in 3D, and repainted by an image model
+- Make your own: a `.json` file for colours, or a folder with one image for knobs, faders, pads, platters, cards and buttons. See `docs/SKIN_FILES.md`
+
+**Changed**
+
+- The installer asks you to close DjCraft when it is running, instead of stalling
+- Every download now has a published checksum
+
+The full list is in `CHANGELOG.md`.
 
 ## Install
 
-Download the per-user `djcraft-0.6.0-setup.exe` (no admin rights, adds a
+Download the per-user `djcraft-0.7.0-setup.exe` (no admin rights, adds a
 Start Menu entry and an uninstaller) or the plain `.exe` files below.
-`SHA256SUMS.txt` lists the checksums. The exes are unsigned:
+`SHA256SUMS.txt` lists the checksums of the Windows downloads made for this release,
+`SHA256SUMS-ci-builds.txt` those of the files with a platform in their name, such as
+`djcraft-linux-x64`. The exes are unsigned:
 Windows SmartScreen may ask, choose "More info" then "Run anyway".
