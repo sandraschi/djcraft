@@ -1,5 +1,13 @@
 # DJCraft Build Log
 
+## 2026-12-26 - v0.7.1 Release & NSIS Installer Build
+
+- **Host:** Goliath (Windows 11, x64)
+- **Phase 1 Audit (`TAURI_PRODUCTION_PITFALLS.md`):** as for v0.7.0 below; the installer script is unchanged and its install tests were not repeated.
+- **Gates:** `cargo run -p xtask -- ci` exit 0, **251 passed**; GitHub CI green on Windows, macOS and Linux for `4b0da93`.
+- **Artifacts:** `djcraft.exe` 61,547,008 bytes, `djcraft-cli.exe` 43,288,064, `djcraft-mcp.exe` 29,238,784, `djcraft-0.7.1-setup.exe` 25,424,958, portable zip 37,758,818, `djcraft-v0.7.1.mcpb` 10,371,134.
+- **Changed:** the macOS files are named `macos-arm64`; `macos-latest` builds for Apple Silicon only, `macos-universal` was wrong.
+
 ## 2026-12-26 - v0.7.0 Release & NSIS Installer Build
 
 - **Host:** Goliath (Windows 11, x64), Rust 1.100.1
