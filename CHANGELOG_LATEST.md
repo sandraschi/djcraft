@@ -1,4 +1,11 @@
-# DjCraft v0.7.0
+# DjCraft v0.7.1
+
+A small fix release on top of v0.7.0:
+
+- The touch remote (phone or tablet) no longer drops a button press when the request arrives a moment late, as can happen over Wi-Fi. This affected Windows and macOS in all earlier versions with the touch remote
+- The macOS files are now named `macos-arm64`. They were called `macos-universal` before, but have always been for Apple Silicon only; there is no build for Intel Macs
+
+## New in v0.7.0
 
 Changes since v0.6.0:
 
@@ -36,7 +43,7 @@ The full list is in `CHANGELOG.md`.
 
 ## Install
 
-Download the per-user `djcraft-0.7.0-setup.exe` (no admin rights, adds a
+Download the per-user `djcraft-0.7.1-setup.exe` (no admin rights, adds a
 Start Menu entry and an uninstaller) or the plain `.exe` files below.
 `SHA256SUMS.txt` lists the checksums of the Windows downloads made for this release,
 `SHA256SUMS-ci-builds.txt` those of the files with a platform in their name, such as

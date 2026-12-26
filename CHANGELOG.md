@@ -2,9 +2,10 @@
 
 All notable changes to DJCraft are documented in this file.
 
-## Unreleased
+## 0.7.1 - 2026-12-26
 
 - fix(app): the touch remote no longer drops requests that arrive a moment after the connection, as they do over Wi-Fi (Windows and macOS)
+- fix(release): the macOS files are named `macos-arm64` instead of `macos-universal`; they were always built for Apple Silicon only
 
 ## 0.7.0 - 2026-12-25
 

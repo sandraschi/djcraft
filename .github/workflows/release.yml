@@ -19,7 +19,7 @@ jobs:
             target: linux-x64
             ext: ""
           - os: macos-latest
-            target: macos-universal
+            target: macos-arm64
             ext: ""
           - os: windows-latest
             target: windows-x64

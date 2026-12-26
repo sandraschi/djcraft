@@ -35,7 +35,7 @@ Tell Claude, Cursor, Antigravity, or OpenCode: **Install djcraft from github san
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-craft.ps1
 ```
 
-Or download the per-user Windows installer (`djcraft-0.7.0-setup.exe`) or plain Windows binaries from [GitHub Releases](https://github.com/sandraschi/djcraft/releases/latest).
+Or download the per-user Windows installer (`djcraft-0.7.1-setup.exe`) or plain Windows binaries from [GitHub Releases](https://github.com/sandraschi/djcraft/releases/latest).
 
 ---
 
