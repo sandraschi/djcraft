@@ -9,17 +9,13 @@ pub const TOOL_NAME: &str = "djcraft_dashboard";
 
 const EMBEDDED_HTML: &str = include_str!("dashboard.html");
 
-pub fn resources_list() -> Value {
+pub fn resource_entry() -> Value {
     json!({
-        "resources": [
-            {
-                "uri": APP_URI,
-                "name": "DJCraft Dashboard",
-                "description": "Interactive DJCraft 4-deck console, crates, and Camelot transition dashboard.",
-                "mimeType": APP_MIME,
-                "_meta": { "ui": { "prefersBorder": false } }
-            }
-        ]
+        "uri": APP_URI,
+        "name": "DJCraft Dashboard",
+        "description": "Interactive DJCraft 4-deck console, crates, and Camelot transition dashboard.",
+        "mimeType": APP_MIME,
+        "_meta": { "ui": { "prefersBorder": false } }
     })
 }
 
