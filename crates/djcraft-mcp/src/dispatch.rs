@@ -89,7 +89,6 @@ pub fn dispatch_tool(orch: &mut DjOrchestrator, name: &str, args: &Value) -> Res
         "djcraft_mixxxxx_video" => dispatch_mixxxxx_video(orch, args),
         "djcraft_crates_list" => {
             let store = CrateStore::open_default().map_err(|e| e.to_string())?;
-            let _ = store.seed_demo_if_empty();
             let list = store.list_crates().map_err(|e| e.to_string())?;
             Ok(serde_json::to_value(list).unwrap_or_else(|_| json!([])))
         }
@@ -608,7 +607,7 @@ fn dispatch_crate_id3_read(args: &Value) -> Result<Value, String> {
     let imported = if import {
         CrateStore::open_default()
             .and_then(|s| s.import_id3_into_track(track_path))
-            .unwrap_or(0)
+            .map_err(|e| e.to_string())?
     } else {
         0
     };

@@ -25,7 +25,7 @@ use craft_mcp_connect::http::{resolve_token, spawn_http, HttpConfig};
 use djcraft_core::{Command, CrateQuery, CrateStore, DjOrchestrator};
 use serde_json::{json, Value};
 
-use crate::{dispatch, mcp_app, tools};
+use crate::{dispatch, mcp_app, mcp_guard, tools};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -64,22 +64,17 @@ impl DjCraftHost {
         }
     }
 
-    fn check_path_arg(&self, args: &Value, field: &str, write: bool) -> Result<(), String> {
+    /// The call's arguments, checked against the folder lock, with their paths resolved.
+    fn locked(&self, name: &str, args: &Value) -> Result<Value, String> {
         if self.confinement.0.is_none() {
-            return Ok(());
+            return Ok(args.clone());
         }
-        let Some(raw) = args.get(field).and_then(Value::as_str) else {
-            return Ok(());
-        };
-        let trimmed = raw.trim();
-        if trimmed.is_empty()
-            || trimmed.starts_with("http://")
-            || trimmed.starts_with("https://")
-            || trimmed.starts_with("plex://")
-        {
-            return Ok(());
-        }
-        self.confinement.check(trimmed, write).map(|_| ())
+        let specs = tools::raw_tool_specs();
+        let schema = specs
+            .iter()
+            .find(|t| t["name"] == name)
+            .map(|t| &t["inputSchema"]);
+        mcp_guard::lock(&self.confinement, name, args, schema)
     }
 
     /// Classify every DJCraft tool by its side-effect profile for MCP annotations.
@@ -104,9 +99,7 @@ impl DjCraftHost {
             | "djcraft_midi_list"
             | "djcraft_midi_rules"
             | "djcraft_crate_cues"
-            | "djcraft_crate_id3_read"
             | "djcraft_dvs_probe"
-            | "djcraft_link_probe"
             | "djcraft_live_status" => ToolEffect::ReadOnly,
 
             "djcraft_config_reset" => ToolEffect::Replaces,
@@ -125,10 +118,15 @@ impl DjCraftHost {
             | "djcraft_dispatch"
             | "djcraft_load_file"
             | "djcraft_run_set"
+            | "djcraft_macro_record"
             | "djcraft_room2"
+            // It announces a tempo on the network, and a DJCraft with Link on follows it.
+            | "djcraft_link_probe"
             | "djcraft_lighting" => ToolEffect::Files,
 
-            "djcraft_crate_analyze"
+            // `import` writes the cues it read into the library.
+            "djcraft_crate_id3_read"
+            | "djcraft_crate_analyze"
             | "djcraft_crate_id3_batch_read"
             | "djcraft_config_set"
             | "djcraft_midi_profile"
@@ -136,26 +134,26 @@ impl DjCraftHost {
             | "djcraft_crate_set_cue"
             | "djcraft_deck_control"
             | "djcraft_mixer_control"
-            | "djcraft_macro_record"
             | "djcraft_set_playback" => ToolEffect::Edits,
 
             _ => ToolEffect::Edits,
         }
     }
 
-    fn run_tool(&mut self, name: &str, args: &Value) -> Result<Value, String> {
-        self.pre_call_check(name, args)?;
+    /// Run a tool. The flag says whether the answer is a failure; the answer keeps its details.
+    fn run_tool(&mut self, name: &str, args: &Value) -> Result<(Value, bool), String> {
+        let args = self.locked(name, args)?;
         let result = {
             let mut orch = self.orch.lock().unwrap_or_else(PoisonError::into_inner);
-            dispatch::dispatch_tool(&mut orch, name, args)
+            dispatch::dispatch_tool(&mut orch, name, &args)
         };
-        let mutates = !matches!(Self::tool_effect(name), ToolEffect::ReadOnly)
-            || (name == "djcraft_crate_id3_read"
-                && args.get("import").and_then(Value::as_bool) == Some(true));
-        if result.is_ok() && mutates {
+        // Also after a failure: a part of it may have been done.
+        if !matches!(Self::tool_effect(name), ToolEffect::ReadOnly) {
             self.revision = self.revision.saturating_add(1);
         }
-        result
+        let value = result?;
+        let failed = mcp_guard::failed(name, &value);
+        Ok((value, failed))
     }
 }
 
@@ -237,43 +235,7 @@ impl ToolHost for DjCraftHost {
     }
 
     fn pre_call_check(&self, name: &str, args: &Value) -> Result<(), String> {
-        if self.confinement.0.is_none() {
-            return Ok(());
-        }
-        match name {
-            "djcraft_analyze_dettato" => {
-                self.check_path_arg(args, "audio_path", false)?;
-                self.check_path_arg(args, "output_dir", true)?;
-                Ok(())
-            }
-            "djcraft_crate_import"
-            | "djcraft_analyze_audio"
-            | "djcraft_stems_separate"
-            | "djcraft_stems_status"
-            | "djcraft_midi_import_xml"
-            | "djcraft_load_file"
-            | "djcraft_run_set"
-            | "djcraft_set_playback" => self.check_path_arg(args, "path", false),
-            "djcraft_crate_export" | "djcraft_setlist_export" => {
-                self.check_path_arg(args, "dest", true)
-            }
-            "djcraft_crate_scan" => self.check_path_arg(args, "folder", false),
-            "djcraft_crate_cues" | "djcraft_crate_set_cue" | "djcraft_crate_id3_read" => {
-                self.check_path_arg(args, "track_path", false)
-            }
-            "djcraft_crate_id3_write" => self.check_path_arg(args, "track_path", true),
-            "djcraft_macro_record" => self.check_path_arg(args, "save_path", true),
-            "djcraft_dispatch" => {
-                if let Some(cmd) = args.get("command") {
-                    if cmd.get("type").and_then(Value::as_str) == Some("analyze_track_dettato") {
-                        self.check_path_arg(cmd, "audio_path", false)?;
-                        self.check_path_arg(cmd, "output_dir", true)?;
-                    }
-                }
-                Ok(())
-            }
-            _ => Ok(()),
-        }
+        self.locked(name, args).map(|_| ())
     }
 
     fn is_local_only(&self, name: &str) -> bool {
@@ -289,7 +251,11 @@ impl ToolHost for DjCraftHost {
             let mut orch = self.orch.lock().unwrap_or_else(PoisonError::into_inner);
             return Ok(mcp_app::call_dashboard(&mut orch));
         }
-        self.run_tool(name, args)
+        let (value, failed) = self.run_tool(name, args)?;
+        if failed {
+            return Err(value.to_string());
+        }
+        Ok(value)
     }
 
     fn call_rich(&mut self, name: &str, args: &Value, opts: &ServerOptions) -> ToolOutput {
@@ -303,7 +269,12 @@ impl ToolHost for DjCraftHost {
             };
         }
         match self.run_tool(name, args) {
-            Ok(v) => ToolOutput::json_value(&v, opts.compact_json, opts.structured_content),
+            Ok((v, failed)) => {
+                let mut out =
+                    ToolOutput::json_value(&v, opts.compact_json, opts.structured_content);
+                out.is_error = failed;
+                out
+            }
             Err(e) => ToolOutput::error_text(e),
         }
     }
@@ -883,5 +854,10 @@ mod tests {
             )
             .is_ok());
         assert_eq!(host.revision(), 1);
+        // A failed one may have done a part of its work.
+        assert!(host
+            .call("djcraft_midi_profile", &json!({ "profile": "none such" }))
+            .is_err());
+        assert_eq!(host.revision(), 2);
     }
 }

@@ -2,6 +2,14 @@
 
 All notable changes to DJCraft are documented in this file.
 
+## Unreleased
+
+- fix(mcp): the folder lock (`--allow-path`) holds. A path like `http://../../other/x`, a set file, a crate, a USB export or a link could lead out of the allowed folders, and a missing path was replaced by the server's own folder. Files are now checked in the form in which they are opened; unknown arguments are refused under a lock
+- fix(mcp): `djcraft-mcp mcp setup` registers the client with the options it was given, so `--allow-path` and `--require-allow-path` are no longer lost. It ends with an error when an existing entry was left as it was
+- fix(mcp): failures come back as errors, also inside `batch`: deck and mixer commands without a running window, a refused `djcraft_dispatch`, tag batches with failed tracks, and crate analysis with tracks that could not be read (new field `failed`)
+- fix(mcp): labels: `djcraft_link_probe` (announces a tempo that a running DJCraft can follow) and `djcraft_crate_id3_read` (can save cues) are no longer marked read-only
+- fix(mcp): `djcraft_crates_list` no longer adds the demo crates to an empty library
+
 ## 0.7.1 - 2026-12-26
 
 - fix(app): the touch remote no longer drops requests that arrive a moment after the connection, as they do over Wi-Fi (Windows and macOS)

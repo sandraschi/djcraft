@@ -16,12 +16,14 @@
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
+use craft_biz::confine::Confinement;
 use craft_biz::mcp::ParamCheck;
-use craft_biz::mcp_setup::{run_setup, ClientKind, ServerEntry, SetupOptions};
+use craft_biz::mcp_setup::{run_setup, ClientKind, ServerEntry, SetupAction, SetupOptions};
 use serde_json::json;
 
 mod dispatch;
 mod mcp_app;
+mod mcp_guard;
 mod mcp_host;
 mod tools;
 
@@ -111,16 +113,36 @@ fn build_mcp_config(cli: &Cli) -> Result<mcp_host::McpRunConfig, String> {
     })
 }
 
-fn setup_server_entry(exe: String, compact: bool) -> ServerEntry {
+/// The start options a client is registered with: the same ones `mcp setup` was given, so a
+/// folder lock is not lost on the way.
+fn client_args(cli: &Cli) -> Result<Vec<String>, String> {
+    ParamCheck::parse(&cli.param_check)?;
     let mut args = Vec::new();
-    if compact {
-        args.push("--compact".to_string());
+    for (on, flag) in [
+        (cli.compact, "--compact"),
+        (cli.all_tools, "--all-tools"),
+        (cli.structured, "--structured"),
+        (cli.require_allow_path, "--require-allow-path"),
+    ] {
+        if on {
+            args.push(flag.to_string());
+        }
     }
-    ServerEntry {
-        server_name: "djcraft".to_string(),
-        command: exe,
-        args,
+    if cli.param_check != "off" {
+        args.push("--param-check".to_string());
+        args.push(cli.param_check.clone());
     }
+    // Checked here, so a wrong folder is noticed now and not when the client starts.
+    let lock = if cli.require_allow_path {
+        Confinement::roots_required(&cli.allow_paths)?
+    } else {
+        Confinement::roots(&cli.allow_paths)?
+    };
+    for root in lock.0.unwrap_or_default() {
+        args.push("--allow-path".to_string());
+        args.push(root.display().to_string());
+    }
+    Ok(args)
 }
 
 fn run_mcp_setup(
@@ -128,7 +150,7 @@ fn run_mcp_setup(
     client: Option<String>,
     force: bool,
     remove: bool,
-    compact: bool,
+    args: Vec<String>,
 ) -> Result<(), String> {
     let filter = match client {
         Some(ref c) => Some(ClientKind::parse(c)?),
@@ -137,26 +159,42 @@ fn run_mcp_setup(
     let exe = std::env::current_exe()
         .map(|p| craft_biz::confine::plain(p).display().to_string())
         .unwrap_or_else(|_| "djcraft-mcp".to_string());
-    let entry = setup_server_entry(exe, compact);
+    let entry = ServerEntry {
+        server_name: "djcraft".to_string(),
+        command: exe,
+        args,
+    };
     let opts = SetupOptions {
         dry_run,
         force,
         remove,
     };
     let mut report = Vec::new();
+    let mut left = Vec::new();
     for res in run_setup(&entry, filter, &opts) {
         match res {
-            Ok(out) => report.push(json!({
-                "server": entry.server_name,
-                "client": out.client,
-                "config_path": out.config_path,
-                "action": out.action,
-                "detail": out.detail,
-            })),
-            Err(err) => report.push(json!({
-                "server": entry.server_name,
-                "error": err,
-            })),
+            Ok(out) => {
+                if matches!(
+                    out.action,
+                    SetupAction::SkippedCustom | SetupAction::SkippedUnparseable
+                ) {
+                    left.push(out.client.to_string());
+                }
+                report.push(json!({
+                    "server": entry.server_name,
+                    "client": out.client,
+                    "config_path": out.config_path,
+                    "action": out.action,
+                    "detail": out.detail,
+                }));
+            }
+            Err(err) => {
+                left.push(err.clone());
+                report.push(json!({
+                    "server": entry.server_name,
+                    "error": err,
+                }));
+            }
         }
     }
     println!(
@@ -164,7 +202,13 @@ fn run_mcp_setup(
         serde_json::to_string_pretty(&json!({ "dry_run": dry_run, "results": report }))
             .unwrap_or_default()
     );
-    Ok(())
+    if left.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "left as they were: {}. An entry with other options (such as another folder lock) is only replaced or removed with --force.",
+        left.join(", ")
+    ))
 }
 
 fn main() {
@@ -184,7 +228,15 @@ fn main() {
                 eprintln!("--mcp and --http cannot be combined with `djcraft-mcp mcp setup`");
                 std::process::exit(2);
             }
-            if let Err(e) = run_mcp_setup(*dry_run, client.clone(), *force, *remove, cli.compact) {
+            // Removing needs no valid folders: the locked one may be gone by now.
+            let args = if *remove {
+                Ok(Vec::new())
+            } else {
+                client_args(&cli)
+            };
+            let done = args
+                .and_then(|args| run_mcp_setup(*dry_run, client.clone(), *force, *remove, args));
+            if let Err(e) = done {
                 eprintln!("mcp setup error: {e}");
                 std::process::exit(1);
             }
@@ -235,22 +287,13 @@ mod tests {
     }
 
     #[test]
-    fn mcp_setup_uses_bare_args_unless_compact_set() {
-        let default_entry = setup_server_entry("djcraft-mcp.exe".into(), false);
-        assert_eq!(default_entry.server_name, "djcraft");
-        assert!(default_entry.args.is_empty());
-
-        let compact_entry = setup_server_entry("djcraft-mcp.exe".into(), true);
-        assert_eq!(compact_entry.args, vec!["--compact".to_string()]);
-
-        let parsed =
-            Cli::try_parse_from(["djcraft-mcp", "mcp", "setup", "--dry-run", "--compact"]).unwrap();
-        assert!(parsed.compact);
-        assert!(matches!(
-            parsed.command,
-            Some(Commands::Mcp {
-                action: Some(McpAction::Setup { dry_run: true, .. })
-            })
-        ));
+    fn mcp_setup_uses_bare_args_unless_options_are_given() {
+        let args = |given: &[&str]| {
+            let all = ["djcraft-mcp", "mcp", "setup", "--dry-run"];
+            client_args(&Cli::try_parse_from(all.iter().chain(given)).unwrap())
+        };
+        assert!(args(&[]).unwrap().is_empty());
+        assert_eq!(args(&["--compact"]).unwrap(), ["--compact"]);
+        assert!(args(&["--param-check", "sometimes"]).is_err());
     }
 }

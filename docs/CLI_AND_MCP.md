@@ -187,6 +187,9 @@ djcraft-cli stop-all
 ## 3. MCP Server (`djcraft-mcp`) - 35 Tools (100% CLI & Live Remote Parity)
 
 - **Transport**: line-delimited JSON-RPC 2.0 over stdio (`protocolVersion: "2026-07-28"`).
+- **Folder lock**: `--allow-path DIR` (repeatable) limits the files a client can name or reach to these folders; `--require-allow-path` refuses to start without one. The lock covers files named in a set, tracks of a crate and links inside the folder, and refuses arguments a tool does not have. DJCraft's own library, settings and stem cache stay in use. It does not limit devices or network addresses, and it cannot recognise hard links.
+- **Setup**: `djcraft-mcp mcp setup --allow-path DIR` registers the server with your AI clients, including the lock and the other start options. An existing entry with other options is left alone and reported; `--force` replaces it.
+- **Failures** have `isError: true` and stop a `batch`; the details are in the answer.
 - Every `djcraft-cli` command has a direct MCP tool equivalent:
 
 | MCP Tool | CLI Equivalent | Key Arguments |
