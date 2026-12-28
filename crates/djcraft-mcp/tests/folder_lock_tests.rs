@@ -712,8 +712,17 @@ fn a_set_does_not_reach_out_through_default_folders_or_lists() {
         json!({"at_ms": 0, "op": "command", "command":
             {"type": "analyze_track_dettato", "audio_path": audio}})
     };
-    let spelled = b.at("ok/sub/music").replace('\\', "/") + "/../a.wav";
     std::fs::write(b.base.join("ok/sub/a.wav"), wav()).expect("write");
+    // Windows takes `..` out of the text first, so this is `sub/a.wav`. Elsewhere it is followed
+    // from the target of the link, so there the recording itself is the link.
+    #[cfg(windows)]
+    let spelled = b.at("ok/sub/music").replace('\\', "/") + "/../a.wav";
+    #[cfg(not(windows))]
+    let spelled = {
+        let link = b.base.join("ok/sub/linked.wav");
+        std::os::unix::fs::symlink(b.base.join("ok/real/a.wav"), &link).expect("link");
+        b.at("ok/sub/linked.wav")
+    };
     // A playlist names further files, whatever it is called.
     let list = "#EXTM3U\n#EXTINF:1,\n../other/v.ts\n";
     std::fs::write(b.base.join("ok/list.m3u8"), list).expect("write");

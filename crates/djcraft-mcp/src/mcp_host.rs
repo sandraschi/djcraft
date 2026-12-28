@@ -824,7 +824,8 @@ mod tests {
 
     #[test]
     fn confinement_blocks_paths_outside_allowed_roots() {
-        let root = std::env::temp_dir();
+        // Not the temp folder: on GitHub its path holds a short name (RUNNER~1), which is refused.
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let conf = Confinement::roots(&[root]).unwrap();
         let mut srv = Server::new(DjCraftHost::new(conf), ServerOptions::default());
 
