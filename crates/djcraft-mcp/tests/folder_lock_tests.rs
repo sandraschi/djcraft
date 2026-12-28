@@ -607,6 +607,13 @@ fn setup_hands_the_lock_on_to_the_client() {
     assert!(run(&["--remove", "--force"]));
     let left = std::fs::read_to_string(&file).expect("read");
     assert!(!left.contains("djcraft"), "{left}");
+    // An entry is removed with the options it was made with.
+    for options in [&[][..], &["--compact"], &["--allow-path", &ok]] {
+        assert!(run(options), "{options:?}");
+        assert!(run(&[options, &["--remove"]].concat()), "{options:?}");
+        let left = std::fs::read_to_string(&file).expect("read");
+        assert!(!left.contains("djcraft"), "{left}");
+    }
 }
 
 #[test]

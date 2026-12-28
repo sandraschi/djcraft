@@ -230,7 +230,7 @@ fn main() {
             }
             // Removing needs no valid folders: the locked one may be gone by now.
             let args = if *remove {
-                Ok(Vec::new())
+                Ok(client_args(&cli).unwrap_or_default())
             } else {
                 client_args(&cli)
             };
