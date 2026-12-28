@@ -252,6 +252,18 @@ impl Drop for TempDevice {
 }
 
 #[test]
+fn a_path_in_an_export_stays_on_the_device() {
+    let root = PathBuf::from("X:/stick");
+    let at = |relative: &str| on_device(&root, relative);
+    assert_eq!(
+        at("/Contents/A/../a.mp3"),
+        root.join("Contents").join("a.mp3")
+    );
+    assert_eq!(at("/../../secret.DAT"), root.join("secret.DAT"));
+    assert!(at("/C:/secret.DAT").starts_with(&root));
+}
+
+#[test]
 fn reads_tracks_with_their_names_and_the_playlist_tree() {
     let root = PathBuf::from("X:/");
     let (library, analysis) = parse_export(&sample(), &root).expect("parse");

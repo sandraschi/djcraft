@@ -59,6 +59,7 @@ pub use library_import::plex::{
     plex_server_version, read_plex_library, PlexSection, PlexSettings, PLEX_CACHE_DEFAULT_GB,
     PLEX_LOCAL_URL, PLEX_TOKEN_ENV, PLEX_TRACK_PREFIX,
 };
+pub use library_import::rekordbox_pdb::rekordbox_export_root;
 pub use library_import::{
     read_library, ImportOptions, ImportOutcome, ImportedCue, ImportedLibrary, ImportedPlaylist,
     ImportedTrack, LIBRARY_FORMATS,

@@ -172,15 +172,19 @@ impl<'a> Pdb<'a> {
     }
 }
 
-/// `/Contents/Artist/a.mp3` below the device root, without touching the disk.
+/// `/Contents/Artist/a.mp3` below the device root, without touching the disk. A damaged or
+/// made-up export cannot lead out of the device: `..` stops at the root, drive names are left out.
 fn on_device(root: &Path, relative: &str) -> PathBuf {
     let mut out = root.to_path_buf();
     for part in relative.split(['/', '\\']) {
         match part {
             "" | "." => {}
             ".." => {
-                out.pop();
+                if out != root {
+                    out.pop();
+                }
             }
+            drive if cfg!(windows) && drive.contains(':') => {}
             name => out.push(name),
         }
     }
@@ -254,6 +258,12 @@ fn locate(location: &Path) -> Option<(PathBuf, PathBuf)> {
         }
     }
     None
+}
+
+/// The folder that is taken as the device root for an export at `location`; analysis files are
+/// read from below it.
+pub fn rekordbox_export_root(location: &Path) -> Option<PathBuf> {
+    locate(location).map(|(_, root)| root)
 }
 
 /// Reads the rekordbox device export at `location`: the drive root, the `PIONEER` folder, the

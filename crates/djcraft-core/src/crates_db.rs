@@ -1404,7 +1404,10 @@ impl CrateStore {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ParallelAnalysisReport {
     pub analyzed: usize,
+    /// Tracks without a new result: not on this computer, or failed.
     pub skipped: usize,
+    /// Tracks that are there but could not be read or decoded.
+    pub failed: usize,
     pub threads_used: usize,
 }
 
@@ -1437,6 +1440,7 @@ impl CrateStore {
             return Ok(ParallelAnalysisReport {
                 analyzed: 0,
                 skipped,
+                failed: 0,
                 threads_used: 0,
             });
         }
@@ -1487,6 +1491,7 @@ impl CrateStore {
         Ok(ParallelAnalysisReport {
             analyzed,
             skipped: tracks.len().saturating_sub(analyzed),
+            failed: candidates.len().saturating_sub(analyzed),
             threads_used: threads,
         })
     }
