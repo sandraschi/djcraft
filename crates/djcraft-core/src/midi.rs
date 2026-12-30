@@ -17,6 +17,7 @@ use djcraft_audio::DeckId;
 use midir::{Ignore, MidiInput, MidiInputConnection};
 use serde::{Deserialize, Serialize};
 
+use crate::midi_ready::{midi_answers, NO_ANSWER};
 use crate::{Command, DjError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -722,6 +723,9 @@ pub fn encode_midi_led(channel: u8, note: u8, active: bool, on_velocity: u8) -> 
 
 /// Enumerate connected MIDI output ports available for bidirectional controller LED feedback.
 pub fn list_midi_output_ports() -> Vec<String> {
+    if !midi_answers() {
+        return Vec::new();
+    }
     let Ok(midi_out) = midir::MidiOutput::new("djcraft-led-probe") else {
         return Vec::new();
     };
@@ -822,6 +826,9 @@ impl MidiControllerManager {
     }
 
     pub fn list_input_ports() -> Vec<String> {
+        if !midi_answers() {
+            return Vec::new();
+        }
         let Ok(midi_in) = MidiInput::new("djcraft-probe") else {
             return Vec::new();
         };
@@ -830,6 +837,15 @@ impl MidiControllerManager {
             .iter()
             .filter_map(|p| midi_in.port_name(p).ok())
             .collect()
+    }
+
+    /// What to tell the user when `list_input_ports` is empty.
+    pub fn no_ports_reason() -> &'static str {
+        if midi_answers() {
+            "No MIDI input ports detected"
+        } else {
+            NO_ANSWER
+        }
     }
 
     pub fn set_profile(&mut self, profile: ControllerProfileId) {
@@ -841,6 +857,9 @@ impl MidiControllerManager {
     }
 
     pub fn connect_port(&mut self, port_index: usize) -> Result<String, DjError> {
+        if !midi_answers() {
+            return Err(DjError::Sidecar(NO_ANSWER.into()));
+        }
         let mut midi_in = MidiInput::new("djcraft-midi")
             .map_err(|e| DjError::Sidecar(format!("MIDI init failed: {e}")))?;
         midi_in.ignore(Ignore::None);

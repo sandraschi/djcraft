@@ -517,6 +517,32 @@ fn build_master_stream(
     Ok(stream)
 }
 
+/// The sound system. Use this instead of cpal's own `default_host`.
+///
+/// On Windows cpal keeps one device list for the whole program, made by the first thread that
+/// asks. Windows takes it away when that thread ends and no other one uses the sound system; on
+/// a computer without a sound device the next question then ends the program (BUG-148). So the
+/// first question comes from a thread that stays.
+pub fn sound_host() -> cpal::Host {
+    static KEEPER: std::sync::Once = std::sync::Once::new();
+    KEEPER.call_once(|| {
+        let (ready, wait) = std::sync::mpsc::channel();
+        let keeper = std::thread::Builder::new()
+            .name("sound-system".into())
+            .spawn(move || {
+                let _ = cpal::default_host().default_output_device();
+                let _ = ready.send(());
+                loop {
+                    std::thread::park();
+                }
+            });
+        if keeper.is_ok() {
+            let _ = wait.recv();
+        }
+    });
+    cpal::default_host()
+}
+
 /// The buffer size to ask the device for: the wanted size, kept inside what it supports.
 fn clamp_buffer_frames(wanted: u32, supported: &cpal::SupportedBufferSize) -> u32 {
     match supported {
@@ -541,7 +567,7 @@ fn open_master_stream(
         message,
     };
     let wanted_device = options.device.as_deref();
-    let host = cpal::default_host();
+    let host = sound_host();
     let named = wanted_device.and_then(|name| {
         host.output_devices()
             .ok()?
@@ -636,7 +662,7 @@ fn lock_mix<'a>(
 impl AudioOutput {
     /// Enumerate available OS audio output device names (WASAPI on Windows).
     pub fn list_output_devices() -> Vec<String> {
-        let host = cpal::default_host();
+        let host = sound_host();
         let Ok(devices) = host.output_devices() else {
             return Vec::new();
         };
@@ -872,7 +898,7 @@ impl AudioOutput {
             );
         };
 
-        let host = cpal::default_host();
+        let host = sound_host();
         let devices = host
             .output_devices()
             .map_err(|e| format!("Failed to enumerate output devices: {e}"))?;
@@ -2031,7 +2057,7 @@ impl Room2AudioOutput {
             return Ok("Room 2 audio output disabled".to_string());
         };
 
-        let host = cpal::default_host();
+        let host = sound_host();
         let devices = host
             .output_devices()
             .map_err(|e| format!("Failed to enumerate output devices: {e}"))?;

@@ -421,7 +421,11 @@ impl super::DjCraftApp {
                 ui.strong("Hardware MIDI Controllers (Rane Twelve MKII, Rane Seventy-Two MKII, Pioneer, Hercules)");
                 if ui.small_button("Rescan USB").clicked() {
                     self.midi_ports = MidiControllerManager::list_input_ports();
-                    self.status_msg = format!("Found {} MIDI input port(s)", self.midi_ports.len());
+                    self.status_msg = if self.midi_ports.is_empty() {
+                        MidiControllerManager::no_ports_reason().to_string()
+                    } else {
+                        format!("Found {} MIDI input port(s)", self.midi_ports.len())
+                    };
                 }
             });
 

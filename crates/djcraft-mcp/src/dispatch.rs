@@ -512,7 +512,7 @@ fn dispatch_crate_smart_query(args: &Value) -> Result<Value, String> {
 fn dispatch_midi_connect(args: &Value) -> Result<Value, String> {
     let ports = MidiControllerManager::list_input_ports();
     if ports.is_empty() {
-        return Err("No MIDI input ports detected".into());
+        return Err(MidiControllerManager::no_ports_reason().into());
     }
     let idx = if let Some(q) = args.get("query").and_then(Value::as_str) {
         if let Ok(n) = q.trim().parse::<usize>() {

@@ -767,7 +767,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Commands::MidiConnect { query } => {
             let ports = MidiControllerManager::list_input_ports();
             if ports.is_empty() {
-                return Err("No MIDI input ports detected".into());
+                return Err(MidiControllerManager::no_ports_reason().into());
             }
             let idx = if let Some(q) = query.as_deref() {
                 if let Ok(n) = q.trim().parse::<usize>() {

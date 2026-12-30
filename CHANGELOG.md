@@ -4,6 +4,8 @@ All notable changes to DJCraft are documented in this file.
 
 ## Unreleased
 
+- fix(core): the window opens when the MIDI service of Windows does not answer. The app waited for it without end; now it waits four seconds at most, says so on a rescan, and finds controllers once the service answers. `midi-list` and the MCP tools no longer hang either
+- fix(audio): no crash on a computer without a sound device when the sound devices are asked for from more than one thread
 - fix(mcp): the folder lock (`--allow-path`) holds. A path like `http://../../other/x`, a set file, a crate, a USB export or a link could lead out of the allowed folders, and a missing path was replaced by the server's own folder. Files are now checked in the form in which they are opened; unknown arguments are refused under a lock
 - fix(mcp): `djcraft-mcp mcp setup` registers the client with the options it was given, so `--allow-path` and `--require-allow-path` are no longer lost. It ends with an error when an existing entry was left as it was
 - fix(mcp): failures come back as errors, also inside `batch`: deck and mixer commands without a running window, a refused `djcraft_dispatch`, tag batches with failed tracks, and crate analysis with tracks that could not be read (new field `failed`)

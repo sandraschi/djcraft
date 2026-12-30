@@ -19,6 +19,7 @@ pub mod library_stats;
 pub mod lighting;
 pub mod link;
 pub mod midi;
+mod midi_ready;
 pub mod mixxxxx_osc;
 pub mod music_sources;
 pub mod rekordbox_xml;

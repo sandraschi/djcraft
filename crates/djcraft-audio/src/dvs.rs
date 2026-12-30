@@ -134,7 +134,7 @@ impl DvsDecoder {
 
 /// List available OS audio input devices (line-in / phono preamps for DVS).
 pub fn list_input_devices() -> Vec<String> {
-    let host = cpal::default_host();
+    let host = crate::output::sound_host();
     let Ok(devices) = host.input_devices() else {
         return Vec::new();
     };
@@ -148,7 +148,7 @@ pub struct DvsInputStream {
 
 impl DvsInputStream {
     pub fn start(device_name: Option<&str>, carrier: DvsCarrier) -> Result<Self, String> {
-        let host = cpal::default_host();
+        let host = crate::output::sound_host();
         let device = if let Some(name) = device_name {
             host.input_devices()
                 .map_err(|e| format!("Audio input enumeration failed: {e}"))?
