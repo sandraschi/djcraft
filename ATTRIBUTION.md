@@ -14,7 +14,7 @@ Every non-code asset in this repository is listed here with its author, source a
 | `docs/images/crates-gig-prep.png` | DJCraft contributors | captured from DJCraft | MIT OR Apache-2.0 | 2-pane Crates & Gig Prep screenshot |
 | `docs/images/djcraft-battle.png` | DJCraft contributors | captured from DJCraft | MIT OR Apache-2.0 | Battle theme screenshot |
 | `docs/images/djcraft-crates.png` | DJCraft contributors | captured from DJCraft | MIT OR Apache-2.0 | Crates view screenshot |
-| `docs/images/djcraft-lcars.png` | DJCraft contributors | captured from DJCraft | MIT OR Apache-2.0 | LCARS-style skin screenshot |
+| `docs/images/djcraft-starship.png` | DJCraft contributors | captured from DJCraft | MIT OR Apache-2.0 | Starship Console skin screenshot |
 | `docs/images/djcraft-settings.png` | DJCraft contributors | captured from DJCraft | MIT OR Apache-2.0 | Settings window screenshot |
 | `crates/djcraft-app/assets/skins/warm-vintage-3d/atlas.png` | DJCraft contributors | rendered in Blender by `tools/skin-art/warm_vintage_3d.py`, which models every piece from numbers and reads no file | MIT OR Apache-2.0 | atlas of the skin Warm Vintage (3D), built into the application |
 | `crates/djcraft-app/assets/skins/warm-vintage-painted/atlas.png` | DJCraft contributors | made by `tools/skin-art/warm_vintage_painted.py`: every piece of the Warm Vintage (3D) atlas repainted by the image model FLUX.2 klein 4B (Black Forest Labs, Apache-2.0) run locally in ComfyUI, from that piece and a text prompt alone; outlines, pointer, tracks and overlay are those of the 3D atlas | MIT OR Apache-2.0 | atlas of the skin Warm Vintage (painted), built into the application; made with an image model |
@@ -58,4 +58,10 @@ COCOLA (ClubCraft's mashup re-ranker) is deliberately not included: its training
 - `docs/booklet/djcraft-manual-v0.5.0.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/booklet/djcraft-manual-v0.5.0.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/booklet/djcraft-manual-v0.5.0.pdf` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/djcraft-manual-v0.7.1.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/djcraft-manual-v0.7.1.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/djcraft-manual-v0.7.1.pdf` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/djcraft-manual-v0.7.3.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/djcraft-manual-v0.7.3.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/djcraft-manual-v0.7.3.pdf` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/screenshots/01_main.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).

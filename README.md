@@ -7,15 +7,15 @@
 
 **DJCraft Pro** is a local-first, 100% Safe Rust (`#![forbid(unsafe_code)]`) 4-deck audio + video DJ workstation, vinyl scratch engine, 4-stem mixer, MIDI controller host, and Camelot harmonic performance studio. GUI (`djcraft.exe`), CLI (`djcraft-cli.exe`), and MCP (`djcraft-mcp.exe`) all share one L1 `Command::dispatch` bus.
 
-> **User Guide & Owner's Manual**: Start with the task-oriented [**User Guide**](docs/guide/index.md), or download the offline [**EPUB 3 e-book**](https://github.com/sandraschi/djcraft/releases/download/v0.5.0/djcraft-manual-v0.5.0.epub) (Apple Books, Kindle, Kobo, Calibre) or [**Print-Ready A5 PDF**](https://github.com/sandraschi/djcraft/releases/download/v0.5.0/djcraft-manual-v0.5.0.pdf) ([source files](docs/booklet/)).
+> **User Guide & Owner's Manual**: Start with the task-oriented [**User Guide**](docs/guide/index.md), or download the offline [**EPUB 3 e-book**](docs/booklet/djcraft-manual-v0.7.3.epub) (Apple Books, Kindle, Kobo, Calibre) or [**Print-Ready A5 PDF**](docs/booklet/djcraft-manual-v0.7.3.pdf) ([source files](docs/booklet/)).
 
 ---
 
 ## Screenshots
 
-| Live Console (Battle Dark) | Star Trek LCARS + Starfield Warp |
+| Live Console (Battle Dark) | Starship Console + Starfield Warp |
 | :---: | :---: |
-| ![DJCraft Live Console](docs/images/djcraft-battle.png) | ![DJCraft LCARS](docs/images/djcraft-lcars.png) |
+| ![DJCraft Live Console](docs/images/djcraft-battle.png) | ![DJCraft Starship Console skin](docs/images/djcraft-starship.png) |
 | **Full-Window Settings (Baroque Velvet & Gold)** | **Crates & Gig Prep (2-Pane)** |
 | ![DJCraft Settings Workspace](docs/images/djcraft-settings.png) | ![DJCraft Crates & Gig Prep](docs/images/djcraft-crates.png) |
 
@@ -35,7 +35,7 @@ Tell Claude, Cursor, Antigravity, or OpenCode: **Install djcraft from github san
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-craft.ps1
 ```
 
-Or download the per-user Windows installer (`djcraft-0.7.2-setup.exe`) or plain Windows binaries from [GitHub Releases](https://github.com/sandraschi/djcraft/releases/latest).
+Or download the per-user Windows installer (`djcraft-0.7.3-setup.exe`) or plain Windows binaries from [GitHub Releases](https://github.com/sandraschi/djcraft/releases/latest).
 
 ---
 
@@ -45,7 +45,7 @@ Or download the per-user Windows installer (`djcraft-0.7.2-setup.exe`) or plain 
 | :--- | :--- | :--- |
 | 4-Deck Audio, 3-Band RGB + Overview Waveforms + Phrase Ribbons, Native Camelot Key Analysis, NCC Keylock, Crossfader Curves + **Stem-Aware Neural Crossfader** (`FULL`/`VOC`/`DRM`/`BASS`/`INST`) + Limiter GR, 1-Click GPU 4-Stems, Vinyl Scratching, DVS, Auto-DJ, 3-Pack FX, 4x8 Sampler, Dual-Bus PFL & WAV/FLAC Rec | **Implemented** | [docs/AUDIO_AND_MIXING.md](docs/AUDIO_AND_MIXING.md) |
 | Dedicated 2-Pane Crates & Gig Prep UI, `BOOTH + CRATE` Split View, 24-Thread Parallel Crate Analyzer, **Smart Crates & Duplicate Detector**, **Live Setlist History** (`.txt`/`.cue`/`.csv`), Autosaved Smart Hot Cues, Serato `.crate`/ID3, VirtualDJ, **AlphaTheta Rekordbox XML** & **Traktor Pro 4 NML** Import/Export, whole-library import with tempo, key and cues from the Mixxx and VirtualDJ databases and rekordbox device exports (Serato `database V2` and Engine DJ: Partial, fixture-tested only) | **Implemented** | [docs/CRATES_AND_GIG_PREP.md](docs/CRATES_AND_GIG_PREP.md) |
-| 9 Skins (incl. LCARS, Baroque, Synthwave, Daylight), 5 Card Decor Styles, 6 Bold Backdrops, 7 Layout Presets, Full-Window Settings (`Ctrl+,`), **12 MIDI Profiles** (incl. DDJ-FLX10, XDJ-AZ, S4 MK3) + LED Out + XML Import, UDP Link & Video | **Implemented** | [docs/SKINS_MIDI_AND_VIDEO.md](docs/SKINS_MIDI_AND_VIDEO.md) |
+| 9 Skins (incl. Starship Console, Baroque, Synthwave, Daylight), 5 Card Decor Styles, 6 Bold Backdrops, 7 Layout Presets, Full-Window Settings (`Ctrl+,`), **12 MIDI Profiles** (incl. DDJ-FLX10, XDJ-AZ, S4 MK3) + LED Out + XML Import, UDP Link & Video | **Implemented** | [docs/SKINS_MIDI_AND_VIDEO.md](docs/SKINS_MIDI_AND_VIDEO.md) |
 | Multi-Provider AI Chat (`Ctrl+L`), **iPad Multi-Touch Remote PWA v2** (Live Overview Waveforms + Master VU + SynthCraft Pads + Stem XF + PIN on `:14119`), **SynthCraft Live Bridge** (`DJLK`/`DJPD`/`DJFX` Send + Aux Return `:20811`), Full-Parity CLI & **50-Tool MCP Server** | **Implemented** | [docs/AI_FLEET_AND_MCP.md](docs/AI_FLEET_AND_MCP.md) |
 | Hands-Free AI Lighting Assistant (Art-Net 4 UDP `6454` & sACN E1.31 UDP `5568`, BPM/Energy Sync, Fixture Patcher & Budget Gear Guide) | **Implemented** | [docs/LIGHTING_AND_LASER_GUIDE.md](docs/LIGHTING_AND_LASER_GUIDE.md) |
 | Skin files: colours, card decoration and backdrop from `.json` files in `%LOCALAPPDATA%\djcraft\skins` (Settings -> Skin files, top-bar skin list, `--skin <file>`), saved from any skin as a start; unreadable colour combinations are refused | **Implemented** | [docs/SKIN_FILES.md](docs/SKIN_FILES.md) |
@@ -61,7 +61,7 @@ Or download the per-user Windows installer (`djcraft-0.7.2-setup.exe`) or plain 
 | Mixxx controller mappings with their scripts (jog wheels, shift layers, LEDs; checked without hardware only) | **Partial** | [docs/CONTROLLER_MAPPINGS.md](docs/CONTROLLER_MAPPINGS.md) |
 | Standalone Release & Per-User NSIS Installer (`SHA256SUMS.txt`) | **Implemented** | [BUILD_LOG.md](BUILD_LOG.md) |
 | Bundler-Free WebAssembly DSP (`crates/djcraft-wasm`, `wasm32-unknown-unknown`) & Live Interactive HTML5 DJ Booth Showcase | **Implemented** | [docs/site/index.html](docs/site/index.html) |
-| Studio Owner's Manual (Reflowable EPUB 3 for iPhone/Kindle + Print-Ready DesignCraft A5 PDF with inline UI screenshots) | **Implemented** | [djcraft-manual-v0.4.0.epub](docs/booklet/djcraft-manual-v0.4.0.epub) · [djcraft-manual-v0.4.0.pdf](docs/booklet/djcraft-manual-v0.4.0.pdf) · [`.designcraft`](docs/booklet/djcraft-manual-v0.4.0.designcraft) |
+| Studio Owner's Manual (Reflowable EPUB 3 for iPhone/Kindle + Print-Ready DesignCraft A5 PDF with inline UI screenshots) | **Implemented** | [djcraft-manual-v0.7.3.epub](docs/booklet/djcraft-manual-v0.7.3.epub) · [djcraft-manual-v0.7.3.pdf](docs/booklet/djcraft-manual-v0.7.3.pdf) · [`.designcraft`](docs/booklet/djcraft-manual-v0.7.3.designcraft) |
 | Out-of-Process CLAP & VST3 Audio Plugin Host Sidecar (crash-isolated FX/Master chain for Kilohearts, Airwindows, FabFilter, Valhalla, ShaperBox) | **Planned** | [docs/TIERED_PLAN.md](docs/TIERED_PLAN.md) |
 
 ---
