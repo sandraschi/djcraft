@@ -1,4 +1,13 @@
-# DjCraft v0.7.1
+# DjCraft v0.7.2
+
+- The programs start on a Windows without the Visual C++ runtime. Before, they needed `VCRUNTIME140.dll` and did not start on a fresh Windows.
+- The window opens when the MIDI service of Windows does not answer; the app waited for it without end.
+- No crash on a computer without a sound device.
+- No console window flashes up when ffmpeg, demucs or another helper program runs.
+- MCP server: the folder lock (`--allow-path`) holds, `mcp setup` keeps the lock you give it, and failures come back as errors. If you use the lock, run `djcraft-mcp mcp setup` again.
+- A user guide, opened with Help > User Guide.
+
+## New in v0.7.1
 
 A small fix release on top of v0.7.0:
 
@@ -43,7 +52,7 @@ The full list is in `CHANGELOG.md`.
 
 ## Install
 
-Download the per-user `djcraft-0.7.1-setup.exe` (no admin rights, adds a
+Download the per-user `djcraft-0.7.2-setup.exe` (no admin rights, adds a
 Start Menu entry and an uninstaller) or the plain `.exe` files below.
 `SHA256SUMS.txt` lists the checksums of the Windows downloads made for this release,
 `SHA256SUMS-ci-builds.txt` those of the files with a platform in their name, such as

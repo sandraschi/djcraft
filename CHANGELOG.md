@@ -2,8 +2,11 @@
 
 All notable changes to DJCraft are documented in this file.
 
-## Unreleased
+## 0.7.2 - 2026-12-31
 
+- fix(release): the programs start on a Windows without the Visual C++ runtime. Before, they needed `VCRUNTIME140.dll` and did not start on a fresh Windows
+- fix(app): no console window flashes up when ffmpeg, demucs or another helper program runs
+- docs: a task-oriented user guide (`docs/guide`), opened with Help > User Guide
 - fix(core): the window opens when the MIDI service of Windows does not answer. The app waited for it without end; now it waits four seconds at most, says so on a rescan, and finds controllers once the service answers. `midi-list` and the MCP tools no longer hang either
 - fix(audio): no crash on a computer without a sound device when the sound devices are asked for from more than one thread
 - fix(mcp): the folder lock (`--allow-path`) holds. A path like `http://../../other/x`, a set file, a crate, a USB export or a link could lead out of the allowed folders, and a missing path was replaced by the server's own folder. Files are now checked in the form in which they are opened; unknown arguments are refused under a lock
