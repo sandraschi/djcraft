@@ -32,7 +32,7 @@
 | Task | Current State in `djcraft` v0.4.0 | Required Action |
 | :--- | :--- | :--- |
 | Dual License files | `Cargo.toml` says `MIT OR Apache-2.0` | Ensure root `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE` (explicit non-affiliation disclaimer), and `ATTRIBUTION.md` (all crates/assets) exist and are complete |
-| RFC-0029 Naming Audit (`standards/naming.md`) | **DONE in v0.2.1-v0.4.0**: User-visible skins & controls use ordinary descriptive names (`Battle Console`, `Club Dark`, `Midnight Booth`, `Carbon Deck`, `Shocking Pink Club`, `Daylight Booth`, `Star Trek LCARS`, `Baroque Velvet & Gold`, `Synthwave Outrun`). | Keep factual format/hardware interop strings (`"Import Serato .crate"`, `"Import VirtualDJ .vdjfolder"`, working MIDI device profiles) per `naming.md` sec 3. Record audit in `docs/feature-names.md` |
+| RFC-0029 Naming Audit (`standards/naming.md`) | **DONE in v0.2.1-v0.4.0**: User-visible skins & controls use ordinary descriptive names (`Battle Console`, `Club Dark`, `Midnight Booth`, `Carbon Deck`, `Shocking Pink Club`, `Daylight Booth`, `Starship Console`, `Baroque Velvet & Gold`, `Synthwave Outrun`). | Keep factual format/hardware interop strings (`"Import Serato .crate"`, `"Import VirtualDJ .vdjfolder"`, working MIDI device profiles) per `naming.md` sec 3. Record audit in `docs/feature-names.md` |
 | SPDX Dependency Audit (`standards/licences.md`) | Not yet automated against Storytold's allowlist | Run `cargo deny check licenses` against the exact `standards/licences.md` allowlist (`MIT`, `Apache-2.0`, `BSD-2/3`, `ISC`, `Unicode-3.0`, `Zlib`, `0BSD`, `Unlicense`, etc.); replace or justify any non-allowlisted transitive crate |
 | Clean-Room Boundary (`standards/clean-room.md`) | `ffmpeg` and `demucs` run only as external subprocesses (compliant); UDP multicast Link & DVS timecode are 100% Safe Rust clean-room | Document clean-room provenance in `NOTICE` and crate docs; verify zero GPL/LGPL/AGPL code is linked or bundled |
 
@@ -57,7 +57,7 @@
 5. **Packaging & CI**: Add `packaging/env.sh` and `craft-common-actions` workflow callers gated with `if: github.repository_owner == 'storytold'`.
 
 ### Phase 4: Visual Proof & Beta Submission (`https://getartcraft.com/beta`)
-1. **DONE**: Captured 4 real GPU screenshots into `docs/images/` (`djcraft-battle.png`, `djcraft-lcars.png`, `djcraft-settings.png`, `djcraft-crates.png`) and embedded them in `README.md`.
+1. **DONE**: Captured 4 real GPU screenshots into `docs/images/` (`djcraft-battle.png`, `djcraft-starship.png`, `djcraft-settings.png`, `djcraft-crates.png`) and embedded them in `README.md`.
 2. **DONE**: Published full (non-prerelease) `v0.4.0` release on GitHub (`https://github.com/sandraschi/djcraft/releases/tag/v0.4.0`) with 68 passing tests, plain exes, per-user NSIS installer, portable zip, validated `.mcpb`, and `SHA256SUMS.txt`.
 3. Submit at **`https://getartcraft.com/beta`** (4 visible fields, no website required; leave hidden honeypot blank):
    - **App name**: `DJCraft`

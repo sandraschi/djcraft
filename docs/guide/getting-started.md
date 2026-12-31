@@ -6,7 +6,7 @@ This chapter takes you from installing DJCraft to mixing two tracks and recordin
 
 Download the latest release from GitHub Releases:
 
-- **Per-user Windows installer (recommended)**: run `djcraft-0.7.1-setup.exe`. It installs for your user account without requiring administrator privileges.
+- **Per-user Windows installer (recommended)**: run `djcraft-0.7.3-setup.exe`. It installs for your user account without requiring administrator privileges.
 - **Plain Windows binaries**: unpack `djcraft.exe` (GUI), `djcraft-cli.exe` (command line) and `djcraft-mcp.exe` (MCP server).
 - **Scripted install**: from the repo root, run `scripts/install-craft.ps1`.
 
