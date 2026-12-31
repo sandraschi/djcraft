@@ -4,7 +4,7 @@ All notable changes to DJCraft are documented in this file.
 
 ## 0.7.3 - 2026-12-31
 
-- change(app): the space skin is now called "Starship Console", its card style "Curved Side Bar" and its backdrop "Starfield Warp". It looks the same. Settings and skin files with the earlier names keep working
+- change(app): the space skin is now called "Starship Console", its card style "Pill Bracket" and its backdrop "Starfield Warp". It looks the same. Settings and skin files with the earlier names keep working
 - docs: README picture and Owner's Manual show the new names
 
 ## 0.7.2 - 2026-12-31

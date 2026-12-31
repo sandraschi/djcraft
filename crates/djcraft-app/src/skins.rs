@@ -17,7 +17,7 @@ pub enum CardDecorStyle {
     NeonGlow,
     OrnateDoubleBorder,
     #[serde(alias = "LcarsBracket")]
-    CurvedSideBar,
+    PillBracket,
 }
 
 impl CardDecorStyle {
@@ -26,7 +26,7 @@ impl CardDecorStyle {
         Self::DropShadow,
         Self::NeonGlow,
         Self::OrnateDoubleBorder,
-        Self::CurvedSideBar,
+        Self::PillBracket,
     ];
 
     pub fn label(self) -> &'static str {
@@ -35,7 +35,7 @@ impl CardDecorStyle {
             Self::DropShadow => "Bold Drop Shadow",
             Self::NeonGlow => "Neon Outer Glow",
             Self::OrnateDoubleBorder => "Baroque Double Frame",
-            Self::CurvedSideBar => "Curved Side Bar",
+            Self::PillBracket => "Pill Bracket",
         }
     }
 }
@@ -110,7 +110,7 @@ impl SkinId {
 
     pub fn recommended_decor(self) -> CardDecorStyle {
         match self {
-            Self::StarshipConsole => CardDecorStyle::CurvedSideBar,
+            Self::StarshipConsole => CardDecorStyle::PillBracket,
             Self::BaroqueGold => CardDecorStyle::OrnateDoubleBorder,
             Self::ShockingPink | Self::SynthwaveOutrun => CardDecorStyle::NeonGlow,
             _ => CardDecorStyle::DropShadow,
@@ -338,7 +338,7 @@ impl SkinId {
                 ],
                 art: SkinArt::default(),
                 decor: CardDecorConfig {
-                    style: CardDecorStyle::CurvedSideBar,
+                    style: CardDecorStyle::PillBracket,
                     border_width: 2.2,
                     card_opacity: 0.88,
                     color_boost: 0.30,

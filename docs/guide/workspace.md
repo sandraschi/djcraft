@@ -37,7 +37,7 @@ Switch looks live from **View -> Console Skin** or **Settings -> Appearance & Sk
 - **9 built-in skins**: `Battle Console`, `Club Dark`, `Midnight Booth`, `Carbon Deck`, `Shocking Pink Club`, `Daylight Booth (Light)`, `Starship Console`, `Baroque Velvet & Gold` and `Synthwave Outrun`.
 - **Warm Vintage image skins**: built-in walnut/brass/cream variants (`warm-vintage`, `warm-vintage-3d`, `warm-vintage-painted`).
 - **6 backdrops**: `Solid`, `Brushed Metal`, `Carbon Weave`, `Sparkle Club`, `Starfield Warp` and `Baroque Gold Damask` with a live Pattern Intensity slider.
-- **5 card decoration styles**: `Clean Flat`, `Bold Drop Shadow`, `Neon Outer Glow`, `Baroque Double Frame` and `Curved Side Bar`, plus Border Thickness, Card Opacity and Color Boost sliders.
+- **5 card decoration styles**: `Clean Flat`, `Bold Drop Shadow`, `Neon Outer Glow`, `Baroque Double Frame` and `Pill Bracket`, plus Border Thickness, Card Opacity and Color Boost sliders.
 - **Custom skin files**: save any skin as a starting `.json` file under `%LOCALAPPDATA%\djcraft\skins`, or use a skin folder with `skin.json` and `atlas.png` (see [docs/SKIN_FILES.md](../SKIN_FILES.md)). Unreadable color combinations are refused automatically.
 
 ## Command palette, zoom and languages

@@ -61,7 +61,7 @@ the exact values of the skin it was saved from.
 | `author` | Optional, shown when hovering the skin in Settings |
 | `light` | `true` for a light skin (dark text on bright surfaces) |
 | `colors` | Fourteen colours as `#RRGGBB` and `pads` with exactly eight |
-| `card_decoration` | Optional: `Clean`, `DropShadow`, `NeonGlow`, `OrnateDoubleBorder`, `CurvedSideBar` |
+| `card_decoration` | Optional: `Clean`, `DropShadow`, `NeonGlow`, `OrnateDoubleBorder`, `PillBracket` |
 | `backdrop` | Optional: a backdrop of the `BG` list, e.g. `Solid`, `SparkleClub` |
 
 ## Skins with images

@@ -26,7 +26,7 @@ DJCraft Pro is a local-first, 100% Safe Rust (`#![forbid(unsafe_code)]`) 4-deck 
 ### Skins, Card Decorations, Backdrops & Full-Window Settings (`Ctrl+,`)
 - **9 Built-in Skins** (`View -> Console Skin` or `Settings -> Appearance & Skins`): `Battle Console`, `Club Dark`, `Midnight Booth`, `Carbon Deck`, `Shocking Pink Club`, `Daylight Booth (Light)`, `Starship Console`, `Baroque Velvet & Gold`, and `Synthwave Outrun`.
 - **6 Bold Backdrops**: `Solid`, `Brushed Metal`, `Carbon Weave`, `Sparkle Club`, `Starfield Warp`, and `Baroque Gold Damask` with a live Pattern Intensity slider.
-- **5 Card Decoration Styles**: `Clean Flat`, `Bold Drop Shadow`, `Neon Outer Glow`, `Baroque Double Frame`, and `Curved Side Bar`, plus live Border Thickness, Card Opacity, and Color Boost sliders.
+- **5 Card Decoration Styles**: `Clean Flat`, `Bold Drop Shadow`, `Neon Outer Glow`, `Baroque Double Frame`, and `Pill Bracket`, plus live Border Thickness, Card Opacity, and Color Boost sliders.
 - **7 Languages (i18n)**: `EN`, `DE`, `FR`, `ES`, `JA`, `KO`, `ZH` (saved to `%LOCALAPPDATA%\djcraft\ui.json`).
 - **Full-Window 2-Pane Settings (`Ctrl+,`)**: 7 categories (`Appearance & Skins`, `Booth Layouts`, `Audio & Headphone Cue`, `Decks & Beatgrid`, `MIDI & DVS Timecode`, `Auto-DJ & Recording`, `AI & External Bridges` including iPad Touch Remote + optional PIN).
 

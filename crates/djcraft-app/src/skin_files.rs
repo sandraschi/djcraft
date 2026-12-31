@@ -346,7 +346,7 @@ mod tests {
         assert_eq!(skin, SkinId::StarshipConsole);
         let decor: CardDecorStyle =
             serde_json::from_str("\"LcarsBracket\"").expect("old card style name");
-        assert_eq!(decor, CardDecorStyle::CurvedSideBar);
+        assert_eq!(decor, CardDecorStyle::PillBracket);
         assert_eq!(
             serde_json::to_string(&SkinId::StarshipConsole).expect("new skin name"),
             "\"StarshipConsole\""

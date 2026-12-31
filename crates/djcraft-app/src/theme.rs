@@ -59,7 +59,7 @@ pub fn card_frame<R>(
     );
     let bw = decor.border_width.clamp(1.0, 4.0);
     let corner = match decor.style {
-        CardDecorStyle::CurvedSideBar => CornerRadius::same(14),
+        CardDecorStyle::PillBracket => CornerRadius::same(14),
         CardDecorStyle::OrnateDoubleBorder => CornerRadius::same(4),
         _ => CornerRadius::same(8),
     };
@@ -99,7 +99,7 @@ pub fn card_frame<R>(
                 72,
             ),
         },
-        CardDecorStyle::CurvedSideBar => Shadow {
+        CardDecorStyle::PillBracket => Shadow {
             offset: [0, 0],
             blur: 12,
             spread: 1,
@@ -150,7 +150,7 @@ pub fn card_frame<R>(
                 painter.circle_filled(pt, 3.2, palette.deck_a);
             }
         }
-        CardDecorStyle::CurvedSideBar => {
+        CardDecorStyle::PillBracket => {
             // Colour bar on the left edge and a short one at the top left
             let bar_w = 6.0_f32;
             let left_bar = egui::Rect::from_min_max(

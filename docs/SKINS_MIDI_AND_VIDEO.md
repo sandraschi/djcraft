@@ -17,7 +17,7 @@ Skins of your own are plain files: see [SKIN_FILES.md](SKIN_FILES.md). Skins wit
 4. **Carbon Deck** (slate carbon + teal/orange)
 5. **Shocking Pink Club** (velvet plum-black + shocking pink, electric cyan, acid lime & hot gold)
 6. **Daylight Booth (Light)** (high-contrast pure black `#000000` ink on crisp `#FFFFFF` / `#E2E8F0` surfaces)
-7. **Starship Console** (deep space obsidian + amber, lavender, cyan & curved side bars)
+7. **Starship Console** (deep space obsidian + amber, lavender, cyan & pill brackets)
 8. **Baroque Velvet & Gold** (royal burgundy velvet + antique burnished gold double frames & jewel accents)
 9. **Synthwave Outrun** (ultraviolet indigo + laser cyan, outrun magenta & neon outer glow)
 
@@ -31,7 +31,7 @@ Skins of your own are plain files: see [SKIN_FILES.md](SKIN_FILES.md). Skins wit
 
 ### Configurable Card Decorations & Full-Window Settings (`Ctrl+,`)
 Open the dedicated 2-pane **Settings** workspace (`Settings` button, Workspace dropdown, or `Ctrl+,`; `Esc` returns to the booth):
-- **5 Card Decoration Styles**: `Clean Flat`, `Bold Drop Shadow`, `Neon Outer Glow`, `Baroque Double Frame` (inner gilded hairline + corner studs), and `Curved Side Bar` (left vertical bar + short bar at the top).
+- **5 Card Decoration Styles**: `Clean Flat`, `Bold Drop Shadow`, `Neon Outer Glow`, `Baroque Double Frame` (inner gilded hairline + corner studs), and `Pill Bracket` (left vertical bar + short bar at the top).
 - **Live Sliders (persisted in `ui.json`)**: Border Thickness (`1.0..3.8 px`), Card Opacity (`52%..100%`), Color Richness / Accent Boost (`0%..100%`), and Background Pattern Intensity (`20%..200%`).
 - **7 Serato / VirtualDJ Layout Presets (`Layouts` top-bar menu & Settings)**: `Classic 2-Deck`, `Serato Vertical`, `Extended 4-Deck`, `Scratch / Battle Focus`, `Performance (Sampler + FX)`, `Library / Gig Prep`, and `Video / VJ Booth`.
 - **Waveform Magnification**: `-` / Zoom dropdown (`Show All`, `1x (16s)`, `2x (8s)`, `4x (4s)`, `8x (2s)`, `16x (1s)`) / `+` / `ALL` controls on both horizontal parallel waveforms and vertical waveforms.
