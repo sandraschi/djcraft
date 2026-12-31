@@ -4,6 +4,7 @@ All notable changes to DJCraft are documented in this file.
 
 ## 0.7.2 - 2026-12-31
 
+- Fixed: Copy and paste work with other programs, and web links open in the browser. Before, neither did. Languages such as Japanese and Chinese show up properly.
 - fix(release): the programs start on a Windows without the Visual C++ runtime. Before, they needed `VCRUNTIME140.dll` and did not start on a fresh Windows
 - fix(app): no console window flashes up when ffmpeg, demucs or another helper program runs
 - docs: a task-oriented user guide (`docs/guide`), opened with Help > User Guide

@@ -1,5 +1,6 @@
 # DjCraft v0.7.2
 
+- Fixed: Copy and paste work with other programs, and web links open in the browser. Before, neither did. Languages such as Japanese and Chinese show up properly.
 - The programs start on a Windows without the Visual C++ runtime. Before, they needed `VCRUNTIME140.dll` and did not start on a fresh Windows.
 - The window opens when the MIDI service of Windows does not answer; the app waited for it without end.
 - No crash on a computer without a sound device.
