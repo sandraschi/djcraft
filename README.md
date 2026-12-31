@@ -69,7 +69,7 @@ Or download the per-user Windows installer (`djcraft-0.7.3-setup.exe`) or plain 
 ## Quick Verification
 
 ```powershell
-# Full CI gate (fmt, clippy, 254 workspace tests, layer & asset checks)
+# Full CI gate (fmt, clippy, 255 workspace tests, layer & asset checks)
 cargo run -p xtask -- ci
 
 # Headless smoke verification
