@@ -5003,7 +5003,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "carbon" | "vdj" => SkinId::CarbonDeck,
             "pink" | "shocking_pink" => SkinId::ShockingPink,
             "daylight" | "light" => SkinId::DaylightBooth,
-            "lcars" | "starfleet" => SkinId::LcarsStarfleet,
+            "starship" | "lcars" | "starfleet" => SkinId::StarshipConsole,
             "baroque" | "gold" => SkinId::BaroqueGold,
             "synthwave" | "outrun" => SkinId::SynthwaveOutrun,
             _ => SkinId::BattleConsole,

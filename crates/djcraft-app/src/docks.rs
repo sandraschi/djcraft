@@ -1192,7 +1192,7 @@ impl super::DjCraftApp {
                             ui.label("- View -> Booth Layouts: 7 Serato/VirtualDJ presets (Classic 2-Deck, Serato Vertical, Extended 4-Deck, Scratch/Battle, Performance, Library/Prep, Video/VJ).");
                             ui.add_space(6.0);
                             ui.strong("3. Skins, Card Decor, Backdrops & Full-Window Settings (Ctrl+,)");
-                            ui.label("- 9 Skins (View -> Console Skin or Settings -> Appearance): Battle Console, Club Dark, Midnight Booth, Carbon Deck, Shocking Pink Club, Daylight Booth, Star Trek LCARS, Baroque Velvet & Gold, Synthwave Outrun.");
+                            ui.label("- 9 Skins (View -> Console Skin or Settings -> Appearance): Battle Console, Club Dark, Midnight Booth, Carbon Deck, Shocking Pink Club, Daylight Booth, Starship Console, Baroque Velvet & Gold, Synthwave Outrun.");
                             ui.label("- 6 Bold Backdrops (Solid, Brushed Metal, Carbon Weave, Sparkle Club, Starfield Warp, Baroque Gold Damask) + 5 Card Decoration Styles + live opacity/border/color/intensity sliders.");
                             ui.label("- 7 Languages (EN, DE, FR, ES, JA, KO, ZH) + Full-Window 2-Pane Settings (File -> Settings... or Ctrl+,) persisted to %LOCALAPPDATA%\\djcraft\\ui.json.");
                         }

@@ -1,4 +1,9 @@
-# DjCraft v0.7.2
+# DjCraft v0.7.3
+
+- The space skin is now called "Starship Console", its card style "Curved Side Bar" and its backdrop "Starfield Warp". It looks the same, and your settings and skin files keep working.
+- The Owner's Manual is rebuilt with the new names.
+
+## New in v0.7.2
 
 - Fixed: Copy and paste work with other programs, and web links open in the browser. Before, neither did. Languages such as Japanese and Chinese show up properly.
 - The programs start on a Windows without the Visual C++ runtime. Before, they needed `VCRUNTIME140.dll` and did not start on a fresh Windows.
@@ -53,7 +58,7 @@ The full list is in `CHANGELOG.md`.
 
 ## Install
 
-Download the per-user `djcraft-0.7.2-setup.exe` (no admin rights, adds a
+Download the per-user `djcraft-0.7.3-setup.exe` (no admin rights, adds a
 Start Menu entry and an uninstaller) or the plain `.exe` files below.
 `SHA256SUMS.txt` lists the checksums of the Windows downloads made for this release,
 `SHA256SUMS-ci-builds.txt` those of the files with a platform in their name, such as

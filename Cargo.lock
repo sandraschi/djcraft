@@ -1310,7 +1310,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-app"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "chrono",
  "clap",
@@ -1329,7 +1329,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-audio"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "chrono",
  "cpal",
@@ -1343,7 +1343,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-core"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "boa_engine",
  "chrono",
@@ -1364,7 +1364,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-mcp"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "chrono",
  "clap",
@@ -1381,7 +1381,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-stems"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "anyhow",
  "djcraft-audio",
@@ -1398,7 +1398,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-wasm"
-version = "0.7.2"
+version = "0.7.3"
 
 [[package]]
 name = "dlib"

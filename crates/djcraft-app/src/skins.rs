@@ -2,7 +2,7 @@
 //! Pro DJ Skin Engine for DJCraft.
 //!
 //! Ships 9 curated studio palettes (Battle Console, Club Dark, Midnight Booth,
-//! Carbon Deck, Shocking Pink Club, Daylight Booth, Star Trek LCARS,
+//! Carbon Deck, Shocking Pink Club, Daylight Booth, Starship Console,
 //! Baroque Velvet & Gold, Synthwave Outrun) plus bold background patterns
 //! and configurable card decorations.
 
@@ -16,7 +16,8 @@ pub enum CardDecorStyle {
     DropShadow,
     NeonGlow,
     OrnateDoubleBorder,
-    LcarsBracket,
+    #[serde(alias = "LcarsBracket")]
+    CurvedSideBar,
 }
 
 impl CardDecorStyle {
@@ -25,7 +26,7 @@ impl CardDecorStyle {
         Self::DropShadow,
         Self::NeonGlow,
         Self::OrnateDoubleBorder,
-        Self::LcarsBracket,
+        Self::CurvedSideBar,
     ];
 
     pub fn label(self) -> &'static str {
@@ -34,7 +35,7 @@ impl CardDecorStyle {
             Self::DropShadow => "Bold Drop Shadow",
             Self::NeonGlow => "Neon Outer Glow",
             Self::OrnateDoubleBorder => "Baroque Double Frame",
-            Self::LcarsBracket => "LCARS Starfleet Bracket",
+            Self::CurvedSideBar => "Curved Side Bar",
         }
     }
 }
@@ -71,7 +72,8 @@ pub enum SkinId {
     CarbonDeck,
     ShockingPink,
     DaylightBooth,
-    LcarsStarfleet,
+    #[serde(alias = "LcarsStarfleet")]
+    StarshipConsole,
     BaroqueGold,
     SynthwaveOutrun,
     /// A skin read from a file; which one is kept beside this in the settings.
@@ -86,7 +88,7 @@ impl SkinId {
         Self::CarbonDeck,
         Self::ShockingPink,
         Self::DaylightBooth,
-        Self::LcarsStarfleet,
+        Self::StarshipConsole,
         Self::BaroqueGold,
         Self::SynthwaveOutrun,
     ];
@@ -99,7 +101,7 @@ impl SkinId {
             Self::CarbonDeck => "Carbon Deck",
             Self::ShockingPink => "Shocking Pink Club",
             Self::DaylightBooth => "Daylight Booth (Light)",
-            Self::LcarsStarfleet => "Star Trek LCARS",
+            Self::StarshipConsole => "Starship Console",
             Self::BaroqueGold => "Baroque Velvet & Gold",
             Self::SynthwaveOutrun => "Synthwave Outrun",
             Self::Custom => "Skin file",
@@ -108,7 +110,7 @@ impl SkinId {
 
     pub fn recommended_decor(self) -> CardDecorStyle {
         match self {
-            Self::LcarsStarfleet => CardDecorStyle::LcarsBracket,
+            Self::StarshipConsole => CardDecorStyle::CurvedSideBar,
             Self::BaroqueGold => CardDecorStyle::OrnateDoubleBorder,
             Self::ShockingPink | Self::SynthwaveOutrun => CardDecorStyle::NeonGlow,
             _ => CardDecorStyle::DropShadow,
@@ -117,7 +119,7 @@ impl SkinId {
 
     pub fn recommended_backdrop(self) -> BackdropStyle {
         match self {
-            Self::LcarsStarfleet => BackdropStyle::StarfieldWarp,
+            Self::StarshipConsole => BackdropStyle::StarfieldWarp,
             Self::BaroqueGold => BackdropStyle::BaroqueDamask,
             Self::ShockingPink | Self::SynthwaveOutrun => BackdropStyle::SparkleClub,
             Self::CarbonDeck => BackdropStyle::CarbonWeave,
@@ -308,18 +310,18 @@ impl SkinId {
                 art: SkinArt::default(),
                 decor: CardDecorConfig::default(),
             },
-            Self::LcarsStarfleet => SkinPalette {
+            Self::StarshipConsole => SkinPalette {
                 is_light: false,
                 canvas: Color32::from_rgb(6, 7, 16),
                 chassis: Color32::from_rgb(16, 18, 36),
                 card_fill: Color32::from_rgb(22, 24, 48),
-                card_border: Color32::from_rgb(255, 153, 0), // LCARS Amber-Gold
+                card_border: Color32::from_rgb(255, 153, 0), // Amber
                 text_primary: Color32::from_rgb(255, 244, 214),
-                text_secondary: Color32::from_rgb(204, 153, 255), // LCARS Lavender
-                deck_a: Color32::from_rgb(255, 153, 0),           // Ops Gold
-                deck_b: Color32::from_rgb(153, 153, 255),         // Science Periwinkle
-                deck_c: Color32::from_rgb(85, 204, 255),          // Tricorder Cyan
-                deck_d: Color32::from_rgb(255, 102, 102),         // Red Alert
+                text_secondary: Color32::from_rgb(204, 153, 255), // Lavender
+                deck_a: Color32::from_rgb(255, 153, 0),           // Amber
+                deck_b: Color32::from_rgb(153, 153, 255),         // Periwinkle
+                deck_c: Color32::from_rgb(85, 204, 255),          // Cyan
+                deck_d: Color32::from_rgb(255, 102, 102),         // Red
                 knob_body: Color32::from_rgb(36, 30, 64),
                 knob_track: Color32::from_rgb(92, 66, 132),
                 fader_slot: Color32::from_rgb(6, 5, 14),
@@ -336,7 +338,7 @@ impl SkinId {
                 ],
                 art: SkinArt::default(),
                 decor: CardDecorConfig {
-                    style: CardDecorStyle::LcarsBracket,
+                    style: CardDecorStyle::CurvedSideBar,
                     border_width: 2.2,
                     card_opacity: 0.88,
                     color_boost: 0.30,
@@ -475,7 +477,7 @@ impl BackdropStyle {
             Self::BrushedMetal => "Brushed Metal",
             Self::CarbonWeave => "Carbon Weave",
             Self::SparkleClub => "Sparkle Club",
-            Self::StarfieldWarp => "Starfield Warp (LCARS)",
+            Self::StarfieldWarp => "Starfield Warp",
             Self::BaroqueDamask => "Baroque Gold Damask",
         }
     }
@@ -759,7 +761,7 @@ pub fn paint_backdrop(
             }
         }
         BackdropStyle::StarfieldWarp => {
-            // LCARS tactical subspace grid + streaking warp stars
+            // Fine grid + streaking warp stars
             let grid_step = 48.0_f32;
             let grid_col = Color32::from_rgba_unmultiplied(
                 palette.deck_a.r(),

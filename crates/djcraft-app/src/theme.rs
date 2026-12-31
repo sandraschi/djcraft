@@ -59,7 +59,7 @@ pub fn card_frame<R>(
     );
     let bw = decor.border_width.clamp(1.0, 4.0);
     let corner = match decor.style {
-        CardDecorStyle::LcarsBracket => CornerRadius::same(14),
+        CardDecorStyle::CurvedSideBar => CornerRadius::same(14),
         CardDecorStyle::OrnateDoubleBorder => CornerRadius::same(4),
         _ => CornerRadius::same(8),
     };
@@ -99,7 +99,7 @@ pub fn card_frame<R>(
                 72,
             ),
         },
-        CardDecorStyle::LcarsBracket => Shadow {
+        CardDecorStyle::CurvedSideBar => Shadow {
             offset: [0, 0],
             blur: 12,
             spread: 1,
@@ -150,8 +150,8 @@ pub fn card_frame<R>(
                 painter.circle_filled(pt, 3.2, palette.deck_a);
             }
         }
-        CardDecorStyle::LcarsBracket => {
-            // Iconic Starfleet LCARS left-edge vertical color bar & top-left elbow cap
+        CardDecorStyle::CurvedSideBar => {
+            // Colour bar on the left edge and a short one at the top left
             let bar_w = 6.0_f32;
             let left_bar = egui::Rect::from_min_max(
                 egui::pos2(rect.left() + 1.0, rect.top() + 8.0),
