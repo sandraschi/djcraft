@@ -9,7 +9,6 @@
 use std::fs::File;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::Arc;
@@ -158,7 +157,7 @@ impl ActiveRecording {
                     note: "Saved lossless 16-bit PCM WAV".to_string(),
                 }),
                 RecordingFormat::Flac => {
-                    let status = Command::new("ffmpeg")
+                    let status = crate::quiet_command("ffmpeg")
                         .args(["-y", "-loglevel", "error", "-i"])
                         .arg(&wav_path)
                         .args(["-c:a", "flac", "-compression_level", "5"])

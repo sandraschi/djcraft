@@ -6,7 +6,6 @@
 //! across headless and desktop modes.
 
 use std::path::{Path, PathBuf};
-use std::process::Command as ProcessCommand;
 
 use djcraft_audio::{
     builtin_fx_presets, fx_packs_dir, load_user_fx_presets_from_dir, AudioEngine, DeckId,
@@ -470,7 +469,7 @@ pub fn run_dettato_sidecar(
     std::fs::create_dir_all(&out_dir)
         .map_err(|e| DjError::Sidecar(format!("Cannot create output dir: {e}")))?;
 
-    let mut cmd = ProcessCommand::new(&bin);
+    let mut cmd = djcraft_audio::quiet_command(&bin);
     cmd.arg(src).arg("-o").arg(&out_dir);
     if let Some(dev) = device {
         let trimmed = dev.trim().to_lowercase();

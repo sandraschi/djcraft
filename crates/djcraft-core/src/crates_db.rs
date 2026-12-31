@@ -1579,7 +1579,7 @@ pub fn stem_audio_file_with_device(audio_path: &Path, prefer_cuda: bool) -> Resu
         .map_err(|e| DjError::Sidecar(format!("Cannot create stem temp dir: {e}")))?;
 
     let run_demucs = |device: Option<&str>| -> Result<std::process::Output, DjError> {
-        let mut cmd = std::process::Command::new(&demucs);
+        let mut cmd = djcraft_audio::quiet_command(&demucs);
         cmd.args(["-n", "htdemucs"]);
         if let Some(dev) = device {
             cmd.args(["-d", dev]);

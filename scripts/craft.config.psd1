@@ -17,4 +17,6 @@
     McpSmoke    = @()
     Installer   = $true
     Mcpb        = $true
+    # ONNX Runtime needs the dynamic C++ runtime, so +crt-static does not link.
+    VcRuntime   = $true
 }

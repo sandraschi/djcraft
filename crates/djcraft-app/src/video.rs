@@ -8,7 +8,7 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -139,7 +139,7 @@ impl VideoDeckPlayer {
         let new_stop = Arc::new(AtomicBool::new(false));
         self.stop_flag = Arc::clone(&new_stop);
 
-        let mut child = Command::new("ffmpeg")
+        let mut child = djcraft_audio::quiet_command("ffmpeg")
             .args([
                 "-stream_loop",
                 "-1",

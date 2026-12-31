@@ -638,7 +638,7 @@ pub fn generate_speech_drop(text: &str, out_wav: &Path) -> Result<PathBuf, DjErr
         .filter(|p| p.is_file())
         .or_else(|| Some(PathBuf::from("speechcraft-cli")))
     {
-        if let Ok(out) = std::process::Command::new(&bin)
+        if let Ok(out) = djcraft_audio::quiet_command(&bin)
             .args(["speak", "--text", clean, "--output"])
             .arg(out_wav)
             .output()
@@ -655,7 +655,7 @@ pub fn generate_speech_drop(text: &str, out_wav: &Path) -> Result<PathBuf, DjErr
     let ps = format!(
         "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('{escaped_out}'); $s.Speak('{escaped_text}'); $s.Dispose()"
     );
-    let output = std::process::Command::new("powershell.exe")
+    let output = djcraft_audio::quiet_command("powershell.exe")
         .args(["-NoProfile", "-Command", &ps])
         .output()
         .map_err(|e| DjError::Sidecar(format!("Speech synthesis launch failed: {e}")))?;

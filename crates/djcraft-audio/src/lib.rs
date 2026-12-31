@@ -491,3 +491,16 @@ impl AudioEngine {
         Some(signed as i8)
     }
 }
+
+/// A helper program that opens no console window of its own; the app would
+/// flash one at every start otherwise.
+pub fn quiet_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut cmd = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
+}

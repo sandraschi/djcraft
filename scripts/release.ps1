@@ -87,6 +87,14 @@ if ($Publish) {
 $makensis = @('C:\Program Files (x86)\NSIS\makensis.exe', 'C:\Program Files\NSIS\makensis.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
 $wantInstaller = $cfg.Installer -and $cfg.AppBin -and -not $SkipInstaller
 if ($wantInstaller -and -not $makensis) { Fail 'makensis not found (install NSIS or pass -SkipInstaller)' }
+# VcRuntime = $true: installer, zip and mcpb bring Microsoft's redistributable C++ runtime, which a fresh Windows lacks.
+$vcDlls = @()
+if ($cfg.VcRuntime) {
+    $vcDir = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT", "${env:ProgramFiles(x86)}\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue |
+        Sort-Object { [version]$_.Parent.Parent.Name } | Select-Object -Last 1
+    if (-not $vcDir) { Fail 'VcRuntime = $true but no Visual Studio VC\Redist folder found' }
+    $vcDlls = @('msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll' | ForEach-Object { (Get-Item (Join-Path $vcDir.FullName $_) -ErrorAction Stop).FullName })
+}
 Write-Ok 'preflight done'
 
 # ---- Phase 1: gates ----------------------------------------------------------
@@ -152,6 +160,7 @@ if ($wantInstaller) {
         "/DAPP_EXE=$($cfg.AppBin).exe", "/DBIN_DIR=$binDir", "/DSRC_DIR=$RepoRoot",
         "/DOUT_FILE=$setup", "/DWEB_SITE=$($cfg.Repository)")
     if ($cfg.CliBin) { $defs += "/DCLI_EXE=$($cfg.CliBin).exe" }
+    if ($vcDlls) { $defs += "/DVC_DIR=$($vcDir.FullName)" }
     & $makensis /V2 @defs (Join-Path $RepoRoot 'installer\craft-installer.nsi'); Need $LASTEXITCODE 'makensis'
     if (-not (Test-Path $setup)) { Fail "makensis reported success but $setup is missing" }
     Write-Ok "installer: $(Split-Path -Leaf $setup), $([math]::Round((Get-Item $setup).Length / 1MB, 1)) MB"
@@ -171,6 +180,7 @@ if ($cfg.LauncherZip) {
         $cliName = if ($cfg.CliBin -eq $Name) { "$Name-cli.exe" } else { "$($cfg.CliBin).exe" }
         Copy-Item (Join-Path $binDir "$($cfg.CliBin).exe") (Join-Path $zdir $cliName) -ErrorAction Stop
     }
+    if ($vcDlls) { Copy-Item $vcDlls $zdir -ErrorAction Stop }
     foreach ($doc in 'README.md', 'LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE') {
         $src = Join-Path $RepoRoot $doc
         if (Test-Path $src) { Copy-Item $src $zdir -ErrorAction Stop }
@@ -202,6 +212,7 @@ if ($cfg.Mcpb -and $cfg.McpBin -and -not $SkipMcpb) {
     $entry = ($manifest | ConvertFrom-Json).server.entry_point
     if ($entry -ne "$($cfg.McpBin).exe") { Fail "mcpb\manifest.json entry_point is '$entry' but McpBin builds $($cfg.McpBin).exe" }
     Copy-Item (Join-Path $binDir "$($cfg.McpBin).exe") $mstage -ErrorAction Stop
+    if ($vcDlls) { Copy-Item $vcDlls $mstage -ErrorAction Stop }
     $mcpb = Join-Path $Dist "$Name-v$Version.mcpb"
     & $bunx '@anthropic-ai/mcpb' validate (Join-Path $mstage 'manifest.json'); Need $LASTEXITCODE 'mcpb validate manifest'
     & $bunx '@anthropic-ai/mcpb' pack $mstage $mcpb; Need $LASTEXITCODE 'mcpb pack'
