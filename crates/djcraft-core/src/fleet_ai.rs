@@ -77,7 +77,7 @@ impl AiProvider {
         match self {
             Self::Ollama => &[
                 "qwen2.5:7b",
-                "llama3.2:latest",
+                "gemma4:12b",
                 "gemma3:latest",
                 "mistral:latest",
                 "deepseek-r1:8b",
