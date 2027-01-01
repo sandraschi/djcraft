@@ -1127,7 +1127,7 @@ source = "git+https://github.com/storytold/craft-libs?rev=d3eec80ea2925008f6ac10
 [[package]]
 name = "craft-biz"
 version = "0.3.13"
-source = "git+https://github.com/sandraschi/craft-biz?rev=2d93fd7a5d556e1e627477d267f0b03f9bf07732#2d93fd7a5d556e1e627477d267f0b03f9bf07732"
+source = "git+https://github.com/sandraschi/craft-biz?rev=1a6566ba290760479e1d32eea41f6ceb5ad36e40#1a6566ba290760479e1d32eea41f6ceb5ad36e40"
 dependencies = [
  "chrono",
  "serde",
@@ -1174,7 +1174,7 @@ source = "git+https://github.com/storytold/craft-libs?rev=ba28c0db44b542307a864c
 [[package]]
 name = "craft-mcp-connect"
 version = "0.3.13"
-source = "git+https://github.com/sandraschi/craft-biz?rev=2d93fd7a5d556e1e627477d267f0b03f9bf07732#2d93fd7a5d556e1e627477d267f0b03f9bf07732"
+source = "git+https://github.com/sandraschi/craft-biz?rev=1a6566ba290760479e1d32eea41f6ceb5ad36e40#1a6566ba290760479e1d32eea41f6ceb5ad36e40"
 dependencies = [
  "craft-biz",
  "getrandom 0.4.3",
@@ -1311,7 +1311,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-app"
-version = "0.7.3"
+version = "0.7.4"
 dependencies = [
  "chrono",
  "clap",
@@ -1330,7 +1330,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-audio"
-version = "0.7.3"
+version = "0.7.4"
 dependencies = [
  "chrono",
  "cpal",
@@ -1344,7 +1344,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-core"
-version = "0.7.3"
+version = "0.7.4"
 dependencies = [
  "boa_engine",
  "chrono",
@@ -1365,7 +1365,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-mcp"
-version = "0.7.3"
+version = "0.7.4"
 dependencies = [
  "chrono",
  "clap",
@@ -1382,7 +1382,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-stems"
-version = "0.7.3"
+version = "0.7.4"
 dependencies = [
  "anyhow",
  "djcraft-audio",
@@ -1399,7 +1399,7 @@ dependencies = [
 
 [[package]]
 name = "djcraft-wasm"
-version = "0.7.3"
+version = "0.7.4"
 
 [[package]]
 name = "dlib"

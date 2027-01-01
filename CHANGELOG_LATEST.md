@@ -1,4 +1,12 @@
-# DjCraft v0.7.3
+# DjCraft v0.7.4
+
+- Fixed: `djcraft-mcp mcp setup` could break the `config.toml` of Codex when DJCraft was already entered there with quotes or in an inline table.
+- Fixed: on Linux and macOS a private settings file of an AI client stays private and keeps its owner, and a linked one stays a link.
+- Fixed: a mapped network drive is refused as `--allow-path` at once. Before, it was registered and the server could open nothing in it.
+- When setup leaves an entry as it was, the message says what `--force` overwrites. Removing an entry that is not there succeeds.
+- The list of Ollama models suggests `gemma4:12b` instead of `llama3.2`.
+
+## New in v0.7.3
 
 - The space skin is now called "Starship Console", its card style "Pill Bracket" and its backdrop "Starfield Warp". It looks the same, and your settings and skin files keep working.
 - The Owner's Manual is rebuilt with the new names.
@@ -58,7 +66,7 @@ The full list is in `CHANGELOG.md`.
 
 ## Install
 
-Download the per-user `djcraft-0.7.3-setup.exe` (no admin rights, adds a
+Download the per-user `djcraft-0.7.4-setup.exe` (no admin rights, adds a
 Start Menu entry and an uninstaller) or the plain `.exe` files below.
 `SHA256SUMS.txt` lists the checksums of the Windows downloads made for this release,
 `SHA256SUMS-ci-builds.txt` those of the files with a platform in their name, such as

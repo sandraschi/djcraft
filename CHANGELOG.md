@@ -2,11 +2,12 @@
 
 All notable changes to DJCraft are documented in this file.
 
-## Unreleased
+## 0.7.4 - 2027-01-01
 
 - fix(mcp): `djcraft-mcp mcp setup` could break a Codex `config.toml` in which the server was written with quotes or in an inline table
 - fix(mcp): on Linux and macOS a private client file stays private and keeps its owner, and a linked one stays a link
 - fix(mcp): a mapped network drive is refused as `--allow-path` at once. Before, it was registered and the server could open nothing in it
+- change(ai): the list of Ollama models suggests `gemma4:12b` instead of `llama3.2`
 - change(mcp): when setup leaves an entry as it was, the message says what `--force` overwrites. Removing an entry that is not there succeeds, also in a file with comments
 
 ## 0.7.3 - 2026-12-31
