@@ -18,7 +18,9 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 use craft_biz::confine::Confinement;
 use craft_biz::mcp::ParamCheck;
-use craft_biz::mcp_setup::{run_setup, ClientKind, ServerEntry, SetupAction, SetupOptions};
+use craft_biz::mcp_setup::{
+    left_unchanged, run_setup, ClientKind, ServerEntry, SetupAction, SetupOptions,
+};
 use serde_json::json;
 
 mod dispatch;
@@ -205,10 +207,7 @@ fn run_mcp_setup(
     if left.is_empty() {
         return Ok(());
     }
-    Err(format!(
-        "left as they were: {}. An entry with other options (such as another folder lock) is only replaced or removed with --force.",
-        left.join(", ")
-    ))
+    Err(left_unchanged(&left))
 }
 
 fn main() {
